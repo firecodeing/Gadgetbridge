@@ -1,0 +1,37 @@
+/*  Copyright (C) 2026 Thomas Kuehne
+
+    This file is part of Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
+
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HealthConnectPermissionManagerTest {
+
+    @Test
+    fun `given only active calorie permission when checking activity permissions then permission is required`() {
+        val grantedPermissions = setOf(
+            HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class)
+        )
+        val requiredPermissions = HealthConnectPermissionManager.getRequiredPermissionsForDataType(
+            HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY
+        )
+
+        assertTrue(requiredPermissions.any { it in grantedPermissions })
+    }
+}

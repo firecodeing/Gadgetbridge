@@ -79,6 +79,7 @@ object HealthConnectPermissionManager {
                 HealthPermission.getWritePermission(HeartRateRecord::class),
                 HealthPermission.getWritePermission(ExerciseSessionRecord::class),
                 HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
+                HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
                 HealthPermission.getWritePermission(DistanceRecord::class)
             )
             HealthConnectDataType.FLOORS_CLIMBED -> setOf(HealthPermission.getWritePermission(FloorsClimbedRecord::class))
