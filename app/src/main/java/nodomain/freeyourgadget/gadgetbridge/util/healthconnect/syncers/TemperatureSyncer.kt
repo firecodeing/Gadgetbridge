@@ -1,4 +1,4 @@
-/*  Copyright (C) 2025 Gideon Zenz
+/*  Copyright (C) 2025 Gideon Zenz, Thomas Kuehne
 
     This file is part of Gadgetbridge.
 
@@ -33,6 +33,7 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
 
 private val LOG = LoggerFactory.getLogger("TemperatureSyncer")
 
@@ -41,6 +42,19 @@ private const val MAX_PLAUSIBLE_BODY_TEMP_C = 45.0
 private const val MIN_PLAUSIBLE_SKIN_TEMP_C = 15.0
 private const val MAX_PLAUSIBLE_SKIN_TEMP_C = 45.0
 private const val DEFAULT_SKIN_BASELINE_C = 33.0
+
+internal class TemperatureBaselineHelperCache<T : Any> {
+    private val helpers = ConcurrentHashMap<String, T>()
+
+    fun getOrPut(deviceAddress: String, create: () -> T): T =
+        helpers.computeIfAbsent(deviceAddress) { create() }
+
+    fun removeStale(currentDeviceAddresses: Set<String>): List<String> = helpers.entries
+        .filter { it.key !in currentDeviceAddresses }
+        .mapNotNull { entry ->
+            if (helpers.remove(entry.key, entry.value)) entry.key else null
+        }
+}
 
 internal object TemperatureSyncer : HealthConnectSyncer {
     internal fun bodyTemperatureRecordMetadata(base: Metadata, timestamp: Long, version: Long): Metadata =
@@ -249,6 +263,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
         var currentCalculatedBaseline: Double = DEFAULT_SKIN_BASELINE_C
             private set
 
+        @Synchronized
         fun getBaselineForDay(dayToProcess: Instant, gbDevice: GBDevice): Double {
             val targetDayStart = dayToProcess.truncatedTo(ChronoUnit.DAYS)
 
@@ -340,7 +355,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
     }
 
     // Cache baseline helpers per device address
-    private val baselineHelperCachePerDevice = mutableMapOf<String, SkinBaselineHelper>()
+    private val baselineHelperCachePerDevice = TemperatureBaselineHelperCache<SkinBaselineHelper>()
 
     /**
      * Cleans up baseline cache entries for devices that no longer exist.
@@ -351,13 +366,8 @@ internal object TemperatureSyncer : HealthConnectSyncer {
             .map { it.address }
             .toSet()
 
-        val iterator = baselineHelperCachePerDevice.keys.iterator()
-        while (iterator.hasNext()) {
-            val cachedAddress = iterator.next()
-            if (cachedAddress !in currentDeviceAddresses) {
-                iterator.remove()
-                LOG.debug("Cleaned up baseline cache for removed device: {}", cachedAddress)
-            }
+        baselineHelperCachePerDevice.removeStale(currentDeviceAddresses).forEach { cachedAddress ->
+            LOG.debug("Cleaned up baseline cache for removed device: {}", cachedAddress)
         }
     }
 }
