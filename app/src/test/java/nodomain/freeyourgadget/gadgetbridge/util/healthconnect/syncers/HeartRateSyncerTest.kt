@@ -103,6 +103,23 @@ class HeartRateSyncerTest {
     }
 
     @Test
+    fun retryUsesStableClientRecordId() {
+        val baseTs = 1_700_000_000
+        val samples = listOf(hrSample(baseTs, 60), hrSample(baseTs + 60, 62))
+        val client = CapturingClient()
+
+        syncInto(client, baseTs - 1, baseTs + 600, samples)
+        syncInto(client, baseTs - 1, baseTs + 600, samples)
+
+        val clientRecordIds = client.inserted
+            .filterIsInstance<HeartRateRecord>()
+            .map { it.metadata.clientRecordId }
+        assertEquals(2, clientRecordIds.size)
+        assertTrue(clientRecordIds.first() != null)
+        assertEquals(clientRecordIds.first(), clientRecordIds.last())
+    }
+
+    @Test
     fun aboveHcLimit_isNotSynced() {
         val bpm = syncBpm(listOf(60, 301, 62))
         assertEquals(listOf(60L, 62L), bpm)

@@ -56,7 +56,7 @@ internal object RestingHeartRateSyncer : AbstractTimeSampleSyncer<HeartRateSampl
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
             beatsPerMinute = sample.heartRate.toLong(),
-            metadata = metadata
+            metadata = clientRecordMetadata(metadata, "resting-heart-rate", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

@@ -41,6 +41,7 @@ internal fun clientRecordMetadata(
     return when (base.recordingMethod) {
         Metadata.RECORDING_METHOD_ACTIVELY_RECORDED -> Metadata.activelyRecorded(device, id, version)
         Metadata.RECORDING_METHOD_MANUAL_ENTRY -> Metadata.manualEntry(id, version, device)
+        Metadata.RECORDING_METHOD_UNKNOWN -> Metadata.unknownRecordingMethod(id, version, device)
         else -> Metadata.autoRecorded(device, id, version)
     }
 }

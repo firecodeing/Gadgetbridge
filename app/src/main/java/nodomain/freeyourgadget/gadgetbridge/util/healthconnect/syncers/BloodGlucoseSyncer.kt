@@ -58,7 +58,7 @@ internal object BloodGlucoseSyncer : AbstractTimeSampleSyncer<GlucoseSample, Blo
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
             level = BloodGlucose.milligramsPerDeciliter(mgDl),
-            metadata = metadata
+            metadata = clientRecordMetadata(metadata, "blood-glucose", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

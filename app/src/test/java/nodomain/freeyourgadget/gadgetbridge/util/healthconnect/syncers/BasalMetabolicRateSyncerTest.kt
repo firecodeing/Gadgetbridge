@@ -28,10 +28,13 @@ class BasalMetabolicRateSyncerTest {
     @Test
     fun restingMetabolicRateBecomesRecord() {
         val record = convert(sample(MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE, 1850.0))
+        val updatedRecord = convert(sample(MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE, 1900.0))
 
         assertNotNull(record)
         assertEquals(1_700_000_000_000L, record!!.time.toEpochMilli())
         assertEquals(1850.0, record.basalMetabolicRate.inKilocaloriesPerDay, 0.01)
+        assertNotNull(record.metadata.clientRecordId)
+        assertEquals(record.metadata.clientRecordId, updatedRecord!!.metadata.clientRecordId)
     }
 
     @Test

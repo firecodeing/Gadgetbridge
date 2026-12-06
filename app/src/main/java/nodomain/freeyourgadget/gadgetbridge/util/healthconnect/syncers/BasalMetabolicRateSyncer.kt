@@ -63,7 +63,7 @@ internal object BasalMetabolicRateSyncer : AbstractTimeSampleSyncer<MetricSample
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
             basalMetabolicRate = Power.kilocaloriesPerDay(kcalPerDay),
-            metadata = metadata
+            metadata = clientRecordMetadata(metadata, "basal-metabolic-rate", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

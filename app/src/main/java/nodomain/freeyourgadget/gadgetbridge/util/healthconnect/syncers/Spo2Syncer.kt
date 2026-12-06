@@ -65,7 +65,7 @@ internal object Spo2Syncer : AbstractTimeSampleSyncer<Spo2Sample, OxygenSaturati
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
             percentage = Percentage(spo2AsDouble),
-            metadata = sampleMetadata
+            metadata = clientRecordMetadata(sampleMetadata, "oxygen-saturation", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

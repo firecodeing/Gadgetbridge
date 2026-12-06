@@ -55,7 +55,7 @@ internal object HrvSyncer : AbstractTimeSampleSyncer<HrvValueSample, HeartRateVa
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
             heartRateVariabilityMillis = value,
-            metadata = metadata
+            metadata = clientRecordMetadata(metadata, "heart-rate-variability", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

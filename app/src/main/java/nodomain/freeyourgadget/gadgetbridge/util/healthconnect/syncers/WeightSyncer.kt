@@ -57,7 +57,7 @@ internal object WeightSyncer : AbstractTimeSampleSyncer<WeightSample, WeightReco
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
             weight = Mass.kilograms(weightInKg),
-            metadata = metadata
+            metadata = clientRecordMetadata(metadata, "weight", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

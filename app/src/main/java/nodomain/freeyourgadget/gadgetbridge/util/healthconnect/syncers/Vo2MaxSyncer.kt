@@ -56,7 +56,7 @@ internal object Vo2MaxSyncer : AbstractTimeSampleSyncer<Vo2MaxSample, Vo2MaxReco
             zoneOffset = offset,
             vo2MillilitersPerMinuteKilogram = value,
             measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_OTHER,
-            metadata = metadata
+            metadata = clientRecordMetadata(metadata, "vo2-max", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

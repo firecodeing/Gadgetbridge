@@ -43,6 +43,17 @@ private const val MAX_PLAUSIBLE_SKIN_TEMP_C = 45.0
 private const val DEFAULT_SKIN_BASELINE_C = 33.0
 
 internal object TemperatureSyncer : HealthConnectSyncer {
+    internal fun bodyTemperatureRecordMetadata(base: Metadata, timestamp: Long, version: Long): Metadata =
+        clientRecordMetadata(
+            Metadata.activelyRecorded(requireNotNull(base.device)),
+            "body-temperature",
+            timestamp,
+            version
+        )
+
+    internal fun skinTemperatureRecordMetadata(base: Metadata, startTimestamp: Long, version: Long): Metadata =
+        clientRecordMetadata(base, "skin-temperature", startTimestamp, version)
+
     override suspend fun sync(
         healthConnectClient: HealthConnectClient,
         gbDevice: GBDevice,
@@ -89,6 +100,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
         LOG.info("Found ${samples.size} temperature samples for '$deviceName': ${bodySamples.size} body, ${skinSamples.size} skin, in slice $sliceStartBoundary to $sliceEndBoundary.")
 
         val recordsToInsert = mutableListOf<Record>()
+        val recordVersion = System.currentTimeMillis()
 
         if (canWriteBodyTemp && bodySamples.isNotEmpty()) {
             LOG.info("Processing ${bodySamples.size} body temperature samples for '$deviceName'.")
@@ -106,7 +118,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                             zoneOffset = offset.rules.getOffset(timestamp),
                             temperature = Temperature.celsius(sampleTemp),
                             measurementLocation = sample.temperatureLocation,
-                            metadata = Metadata.activelyRecorded(metadata.device!!)
+                            metadata = bodyTemperatureRecordMetadata(metadata, sample.timestamp, recordVersion)
                         )
                     )
                 } else {
@@ -158,7 +170,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                             endZoneOffset = offset.rules.getOffset(recordEndTime),
                             deltas = deltas,
                             baseline = Temperature.celsius(baselineForCurrentRecord),
-                            metadata = metadata
+                            metadata = skinTemperatureRecordMetadata(metadata, recordStartTime.toEpochMilli(), recordVersion)
                         )
                     )
                 }

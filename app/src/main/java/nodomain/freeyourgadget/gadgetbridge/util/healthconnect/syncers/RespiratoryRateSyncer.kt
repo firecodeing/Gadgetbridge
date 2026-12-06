@@ -55,7 +55,7 @@ internal object RespiratoryRateSyncer : AbstractTimeSampleSyncer<RespiratoryRate
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
             rate = rate,
-            metadata = metadata
+            metadata = clientRecordMetadata(metadata, "respiratory-rate", sample.timestamp, System.currentTimeMillis())
         )
     }
 }

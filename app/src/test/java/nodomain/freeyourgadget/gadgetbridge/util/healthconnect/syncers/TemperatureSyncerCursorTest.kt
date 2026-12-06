@@ -8,6 +8,8 @@ import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Temperature
 import androidx.health.connect.client.units.TemperatureDelta
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
@@ -28,6 +30,21 @@ class TemperatureSyncerCursorTest {
     private val metadata: Metadata = Metadata.unknownRecordingMethod(
         Device(type = Device.TYPE_WATCH, manufacturer = "test", model = "test")
     )
+
+    @Test
+    fun bodyAndSkinTemperatureMetadataUseStableDistinctIds() {
+        val timestamp = base.toEpochMilli()
+        val bodyFirst = TemperatureSyncer.bodyTemperatureRecordMetadata(metadata, timestamp, 1L)
+        val bodyRetry = TemperatureSyncer.bodyTemperatureRecordMetadata(metadata, timestamp, 2L)
+        val skinFirst = TemperatureSyncer.skinTemperatureRecordMetadata(metadata, timestamp, 1L)
+        val skinRetry = TemperatureSyncer.skinTemperatureRecordMetadata(metadata, timestamp, 2L)
+
+        assertNotNull(bodyFirst.clientRecordId)
+        assertEquals(bodyFirst.clientRecordId, bodyRetry.clientRecordId)
+        assertNotNull(skinFirst.clientRecordId)
+        assertEquals(skinFirst.clientRecordId, skinRetry.clientRecordId)
+        assertNotEquals(bodyFirst.clientRecordId, skinFirst.clientRecordId)
+    }
 
     private fun body(at: Instant) = BodyTemperatureRecord(
         time = at,

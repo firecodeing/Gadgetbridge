@@ -1,5 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import nodomain.freeyourgadget.gadgetbridge.entities.GlucoseSample
@@ -10,6 +11,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.RespiratoryRateSample
 import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample
 import nodomain.freeyourgadget.gadgetbridge.model.Vo2MaxSample
 import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -22,6 +24,49 @@ class SyncerRangeValidationTest {
     private val metadata: Metadata = Metadata.unknownRecordingMethod(
         Device(type = Device.TYPE_WATCH, manufacturer = "test", model = "test")
     )
+
+    private fun assertStableClientRecordId(first: Record?, second: Record?) {
+        val firstMetadata = requireNotNull(first).metadata
+        val secondMetadata = requireNotNull(second).metadata
+        assertNotNull(firstMetadata.clientRecordId)
+        assertEquals(firstMetadata.clientRecordId, secondMetadata.clientRecordId)
+    }
+
+    @Test
+    fun convertersUseStableClientRecordIds() {
+        val timestamp = 1_700_000_000_000L
+
+        assertStableClientRecordId(
+            HrvSyncer.convertSample(hrvSample(40, timestamp), offset, metadata, device),
+            HrvSyncer.convertSample(hrvSample(45, timestamp), offset, metadata, device)
+        )
+        assertStableClientRecordId(
+            RespiratoryRateSyncer.convertSample(respSample(15f, timestamp), offset, metadata, device),
+            RespiratoryRateSyncer.convertSample(respSample(16f, timestamp), offset, metadata, device)
+        )
+        val spo2Record = Spo2Syncer.convertSample(spo2Sample(96, timestamp), offset, metadata, device)
+        assertStableClientRecordId(
+            spo2Record,
+            Spo2Syncer.convertSample(spo2Sample(97, timestamp), offset, metadata, device)
+        )
+        assertEquals(Metadata.RECORDING_METHOD_UNKNOWN, requireNotNull(spo2Record).metadata.recordingMethod)
+        assertStableClientRecordId(
+            RestingHeartRateSyncer.convertSample(hrSample(60, timestamp), offset, metadata, device),
+            RestingHeartRateSyncer.convertSample(hrSample(61, timestamp), offset, metadata, device)
+        )
+        assertStableClientRecordId(
+            BloodGlucoseSyncer.convertSample(glucoseSample(100.0, timestamp), offset, metadata, device),
+            BloodGlucoseSyncer.convertSample(glucoseSample(101.0, timestamp), offset, metadata, device)
+        )
+        assertStableClientRecordId(
+            Vo2MaxSyncer.convertSample(vo2Sample(40f, timestamp), offset, metadata, device),
+            Vo2MaxSyncer.convertSample(vo2Sample(41f, timestamp), offset, metadata, device)
+        )
+        assertStableClientRecordId(
+            WeightSyncer.convertSample(weightSample(70f, timestamp), offset, metadata, device),
+            WeightSyncer.convertSample(weightSample(71f, timestamp), offset, metadata, device)
+        )
+    }
 
     // --- HRV ---
 
