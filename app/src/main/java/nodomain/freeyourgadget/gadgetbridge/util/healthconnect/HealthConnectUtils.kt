@@ -63,19 +63,26 @@ import java.util.function.BiConsumer
 import kotlin.math.pow
 
 data class SyncStatistics(
-    val success: Boolean,
     val dataTypesProcessed: Int,
     val dataTypesSkipped: Int,
     val recordsSyncedByType: Map<String, Int>, // data type name -> count of records synced
-    val dataTypesWithErrors: Set<String> = emptySet() // data types that had errors
-)
+    val errorsByDataType: Map<String, Throwable> = emptyMap() // data type name -> error cause
+) {
+    val success: Boolean
+        get() = dataTypesProcessed > 0 || dataTypesSkipped > 0
+
+    val dataTypesWithErrors: Set<String>
+        get() = errorsByDataType.keys
+}
+
+sealed interface HealthConnectSyncOutcome {
+    data class Success(val statistics: SyncStatistics? = null) : HealthConnectSyncOutcome
+    data class Retry(val message: String, val cause: Throwable? = null) : HealthConnectSyncOutcome
+    data class PermanentFailure(val message: String, val cause: Throwable? = null) : HealthConnectSyncOutcome
+}
 
 class HealthConnectUtils {
     private val LOG = LoggerFactory.getLogger(HealthConnectUtils::class.java)
-
-    private fun addTimestamp(message: String): String {
-        return TIME_FORMATTER.format(ZonedDateTime.now()) + ": " + message
-    }
 
     private fun updateSyncStatus(
         message: String,
@@ -83,7 +90,7 @@ class HealthConnectUtils {
         summaryCallback: BiConsumer<String, Boolean>?,
         mainHandler: Handler
     ) {
-        val summary = addTimestamp(message)
+        val summary = formatSyncStatusMessage(message)
         GBApplication.getPrefs().preferences.edit {
             putString(
                 GBPrefs.HEALTH_CONNECT_SYNC_STATUS,
@@ -94,6 +101,19 @@ class HealthConnectUtils {
         summaryCallback?.let {
             mainHandler.post { it.accept(summary, inProgress) }
         }
+    }
+
+    private suspend fun handleSyncFailure(
+        context: Context,
+        message: String,
+        errors: Collection<Throwable>
+    ): HealthConnectSyncOutcome {
+        val outcome = classifySyncFailure(message, errors)
+        if (outcome is HealthConnectSyncOutcome.PermanentFailure) {
+            LOG.warn("Sync failed due to missing permissions. Triggering permission check.")
+            HealthConnectPermissionManager.checkPermissionChange(context)
+        }
+        return outcome
     }
 
     private fun buildSyncCompletionMessage(context: Context, stats: SyncStatistics): String {
@@ -140,11 +160,11 @@ class HealthConnectUtils {
         summaryCallback: BiConsumer<String, Boolean>?,
         worker: androidx.work.CoroutineWorker? = null,  // Optional worker to check for cancellation
         deviceAddress: String? = null  // Optional specific device address to sync
-    ) {
+    ): HealthConnectSyncOutcome {
         val mainHandler = Handler(Looper.getMainLooper())
         updateSyncStatus(context.getString(R.string.health_connect_syncing), true, summaryCallback, mainHandler)
 
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             try {
                 val prefs = GBApplication.getPrefs()
                 val grantedPermissions = prefs.preferences.getStringSet(PREF_KEY_LAST_GRANTED_HC_PERMISSIONS, emptySet()) ?: emptySet()
@@ -164,19 +184,23 @@ class HealthConnectUtils {
                 }
 
                 if (selectedDevices.isNullOrEmpty()) {
+                    val message = context.getString(R.string.health_connect_no_devices_selected)
                     updateSyncStatus(
-                        context.getString(R.string.health_connect_no_devices_selected),
+                        message,
                         false,
                         summaryCallback,
                         mainHandler
                     )
+                    HealthConnectSyncOutcome.Success()
                 } else if (grantedPermissions.isEmpty()) {
+                    val message = context.getString(R.string.health_connect_no_permissions)
                     updateSyncStatus(
-                        context.getString(R.string.health_connect_no_permissions),
+                        message,
                         false,
                         summaryCallback,
                         mainHandler
                     )
+                    HealthConnectSyncOutcome.PermanentFailure(message)
                 } else {
                     try {
                         val stats = healthConnectDataSyncImp(
@@ -197,35 +221,39 @@ class HealthConnectUtils {
                             summaryCallback,
                             mainHandler
                         )
+
+                        if (!stats.success || stats.dataTypesWithErrors.isNotEmpty()) {
+                            handleSyncFailure(context, finalMessage, stats.errorsByDataType.values)
+                        } else {
+                            HealthConnectSyncOutcome.Success(stats)
+                        }
                     } catch (e: SyncException) {
                         LOG.error("Sync failed: ${e.message}", e)
 
-                        // Check if this is a permission error
-                        if (e.cause is SecurityException) {
-                            LOG.warn("Sync failed due to missing permissions. Triggering permission check.")
-                            // Trigger permission check which will set the reset dialog flag if needed
-                            HealthConnectPermissionManager.checkPermissionChange(context)
-                        }
-
+                        val message = e.message ?: context.getString(R.string.health_connect_sync_failed)
+                        val outcome = handleSyncFailure(context, message, listOf(e))
                         updateSyncStatus(
-                            e.message ?: context.getString(R.string.health_connect_sync_failed),
+                            message,
                             false,
                             summaryCallback,
                             mainHandler
                         )
+                        outcome
                     }
                 }
             } catch (c: CancellationException) {
                 throw c
-            } catch (t: Throwable) {
-                LOG.error("Critical error during healthConnectDataSync for Health Connect", t)
+            } catch (e: Exception) {
+                LOG.error("Error during healthConnectDataSync for Health Connect", e)
+                val message = context.getString(R.string.health_connect_exception) + (e.localizedMessage ?: e.message ?: "")
+                val outcome = handleSyncFailure(context, message, listOf(e))
                 updateSyncStatus(
-                    context.getString(R.string.health_connect_exception) + t.localizedMessage,
+                    message,
                     false,
                     summaryCallback,
                     mainHandler
                 )
-                 // The overall process is considered failed if an exception occurs here
+                outcome
             }
         }
     }
@@ -242,7 +270,7 @@ class HealthConnectUtils {
         var totalDataTypesProcessed = 0
         var totalDataTypesSkipped = 0
         val recordsSyncedByType = mutableMapOf<String, Int>() // Track records per data type
-        val dataTypesWithErrors = mutableSetOf<String>() // Track which data types had errors
+        val errorsByDataType = mutableMapOf<String, Throwable>()
 
         val zoneId = TimeZone.getDefault().toZoneId()
         val manager = GBApplication.app().deviceManager
@@ -260,6 +288,7 @@ class HealthConnectUtils {
             val gbDevice = manager.getDeviceByAddress(targetAddress)
             if (gbDevice == null) {
                 LOG.error("$HC_SYNC_TAG Device for address {} not found during sync", targetAddress)
+                totalDataTypesSkipped += HealthConnectPermissionManager.HealthConnectDataType.entries.size
                 continue
             }
 
@@ -313,7 +342,7 @@ class HealthConnectUtils {
                     getSyncTimestampRange(context, gbDevice, deviceCoordinator, dataType)
                 } catch (e: Exception) {
                     LOG.error("$HC_SYNC_TAG Error during initial DBAccess for Health Connect for device {} and data type {}", gbDevice.aliasOrName, dataType, e)
-                    dataTypesWithErrors.add(dataType.name)
+                    errorsByDataType[dataType.name] = e
                     totalDataTypesSkipped++
                     continue@dataTypeLoop
                 }
@@ -479,7 +508,7 @@ class HealthConnectUtils {
                             currentSliceEndTs,
                             e.message
                         )
-                        dataTypesWithErrors.add(dataType.name)
+                        errorsByDataType[dataType.name] = e
                         updateSyncStatus(
                             context.getString(
                                 R.string.health_connect_sync_error_for_device,
@@ -510,7 +539,7 @@ class HealthConnectUtils {
                     }
                 } catch (e: Exception) {
                     LOG.error("$HC_SYNC_TAG Error updating Health Connect sync state for device {}, data type {}: {}", gbDevice.aliasOrName, dataType.name, e.localizedMessage, e)
-                    dataTypesWithErrors.add(dataType.name)
+                    errorsByDataType[dataType.name] = e
                 }
 
                 if (isSleep) {
@@ -521,7 +550,7 @@ class HealthConnectUtils {
                         persistSleepRows(gbDevice, prunedRows)
                     } catch (e: Exception) {
                         LOG.error("$HC_SYNC_TAG Error persisting Health Connect sleep sessions for device {}: {}", gbDevice.aliasOrName, e.localizedMessage, e)
-                        dataTypesWithErrors.add(dataType.name)
+                        errorsByDataType[dataType.name] = e
                     }
                 }
             } // End dataTypeLoop
@@ -534,24 +563,43 @@ class HealthConnectUtils {
             LOG.info("$HC_SYNC_TAG Health Connect sync completed. Processed: {}, Skipped: {}", totalDataTypesProcessed, totalDataTypesSkipped)
         }
 
-        // Consider sync successful if at least some data types were processed
-        val syncSuccess = totalDataTypesProcessed > 0 || (totalDataTypesProcessed == 0 && totalDataTypesSkipped > 0)
-
-        LOG.info("$HC_SYNC_TAG Sync statistics - Success: {}, Processed: {}, Skipped: {}, Errors: {}, Records by type: {}",
-            syncSuccess, totalDataTypesProcessed, totalDataTypesSkipped, dataTypesWithErrors, recordsSyncedByType)
-
-        return SyncStatistics(
-            success = syncSuccess,
+        val statistics = SyncStatistics(
             dataTypesProcessed = totalDataTypesProcessed,
             dataTypesSkipped = totalDataTypesSkipped,
             recordsSyncedByType = recordsSyncedByType,
-            dataTypesWithErrors = dataTypesWithErrors
+            errorsByDataType = errorsByDataType
         )
+
+        LOG.info("$HC_SYNC_TAG Sync statistics - Success: {}, Processed: {}, Skipped: {}, Errors: {}, Records by type: {}",
+            statistics.success, totalDataTypesProcessed, totalDataTypesSkipped, statistics.dataTypesWithErrors, recordsSyncedByType)
+
+        return statistics
     }
 
     companion object {
         private val CompanionLogger = LoggerFactory.getLogger(HealthConnectUtils::class.java)
         private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+        fun formatSyncStatusMessage(message: String): String {
+            return TIME_FORMATTER.format(ZonedDateTime.now()) + ": " + message
+        }
+
+        internal fun classifySyncFailure(
+            message: String,
+            errors: Collection<Throwable>
+        ): HealthConnectSyncOutcome {
+            val permissionError = errors.firstOrNull { it.isHealthConnectPermissionError() }
+            val cause = permissionError ?: errors.firstOrNull()
+            return if (permissionError != null) {
+                HealthConnectSyncOutcome.PermanentFailure(message, permissionError)
+            } else {
+                HealthConnectSyncOutcome.Retry(message, cause)
+            }
+        }
+
+        private fun Throwable.isHealthConnectPermissionError(): Boolean =
+            this is SecurityException || cause is SecurityException
+
         internal const val CHUNK_SIZE = 200
         internal const val MAX_SAMPLES_PER_HEART_RATE_RECORD = 1000
         private const val MAX_RETRIES = 5

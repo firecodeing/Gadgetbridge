@@ -72,19 +72,41 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         val healthConnectClient = HealthConnectClientProvider.healthConnectInit(applicationContext)
         if (healthConnectClient == null) {
             LOG.error("SyncWorker: HealthConnectClient is null, cannot perform HC sync")
-            return Result.success()
+            val summary = HealthConnectUtils.formatSyncStatusMessage(
+                applicationContext.getString(R.string.health_connect_unavailable_summary)
+            )
+            val saved = GBApplication.getPrefs().preferences.edit()
+                .putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, summary)
+                .commit()
+            if (!saved) {
+                LOG.warn("Failed to save final sync status to SharedPreferences")
+            }
+            return Result.failure()
         }
 
-        try {
+        val outcome = try {
             performHealthConnectSync(healthConnectClient)
         } finally {
             HealthConnectWorkoutSync.notifyStateChanged(applicationContext)
         }
-        LOG.info("Health Connect sync worker finished successfully.")
-        return Result.success()
+
+        return when (outcome) {
+            is HealthConnectSyncOutcome.Success -> {
+                LOG.info("Health Connect sync worker finished successfully.")
+                Result.success()
+            }
+            is HealthConnectSyncOutcome.Retry -> {
+                LOG.warn("Health Connect sync worker finished with retryable outcome: {}", outcome.message)
+                Result.retry()
+            }
+            is HealthConnectSyncOutcome.PermanentFailure -> {
+                LOG.error("Health Connect sync worker failed permanently: {}", outcome.message, outcome.cause)
+                Result.failure()
+            }
+        }
     }
 
-    private suspend fun performHealthConnectSync(healthConnectClient: HealthConnectClient) {
+    private suspend fun performHealthConnectSync(healthConnectClient: HealthConnectClient): HealthConnectSyncOutcome {
         LOG.info("SyncWorker: Starting HC data sync")
 
         // Extract device address from input data, if provided
@@ -107,14 +129,15 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             setProgressAsync(Data.Builder().putString("progress", summary).build())
         }
 
-        HealthConnectUtils().healthConnectDataSync(
+        val outcome = HealthConnectUtils().healthConnectDataSync(
             applicationContext,
             healthConnectClient,
             summaryCallback,
             this,
             deviceAddress  // Pass the device address (null if not provided)
         )
-        LOG.info("SyncWorker: HC data sync completed")
+        LOG.info("SyncWorker: HC data sync completed with outcome: {}", outcome)
+        return outcome
     }
 
     private fun createForegroundInfo(): ForegroundInfo {
