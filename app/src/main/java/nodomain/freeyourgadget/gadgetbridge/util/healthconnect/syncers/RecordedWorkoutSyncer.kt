@@ -773,7 +773,7 @@ internal object RecordedWorkoutSyncer {
         }
 
         val hrSamples = activityPoints
-            .filter { it.heartRate > 0 && it.time != null }
+            .filter { it.heartRate in 1..<255 && it.time != null }
             .map { point ->
                 val pointInstant = point.time.toInstant()
                 if (pointInstant.isBefore(startTime) || pointInstant.isAfter(endTime)) {
