@@ -58,6 +58,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.GarminSleepStageSampleProvid
 import nodomain.freeyourgadget.gadgetbridge.devices.GarminSleepStatsSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GarminSpo2SampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GarminStressSampleProvider;
+import nodomain.freeyourgadget.gadgetbridge.devices.GenericWeightSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericTrainingLoadAcuteSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericTrainingLoadChronicSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.PersistenceProvider;
@@ -91,6 +92,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.GarminStressSample;
 import nodomain.freeyourgadget.gadgetbridge.entities.GenericMetricSample;
 import nodomain.freeyourgadget.gadgetbridge.entities.GenericTrainingLoadAcuteSample;
 import nodomain.freeyourgadget.gadgetbridge.entities.GenericTrainingLoadChronicSample;
+import nodomain.freeyourgadget.gadgetbridge.entities.GenericWeightSample;
 import nodomain.freeyourgadget.gadgetbridge.export.AutoFitExporter;
 import nodomain.freeyourgadget.gadgetbridge.export.AutoGpxExporter;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
@@ -145,7 +147,9 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitTimeInZone;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitTrainingLoad;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitTrainingReadiness;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitUserMetrics;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitUserProfile;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.messages.FitWeightScale;
 import nodomain.freeyourgadget.gadgetbridge.util.FileUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 
@@ -173,6 +177,7 @@ public class FitImporter {
     private final List<GarminRestingMetabolicRateSample> restingMetabolicRateSamples = new ArrayList<>();
     private final List<GenericTrainingLoadAcuteSample> trainingLoadAcuteSamples = new ArrayList<>();
     private final List<GenericTrainingLoadChronicSample> trainingLoadChronicSamples = new ArrayList<>();
+    private final List<GenericWeightSample> weightSamples = new ArrayList<>();
     private final Map<Integer, Integer> unknownRecords = new HashMap<>();
     @Nullable
     private FitSleepDataInfo fitSleepDataInfo = null;
@@ -223,6 +228,10 @@ public class FitImporter {
                     LOG.warn("Already had a file ID: {}", fileId);
                 }
                 fileId = newFileId;
+            } else if (record instanceof FitUserMetrics userMetric) {
+                addWeightSample(ts, userMetric.getWeight());
+            } else if (record instanceof FitWeightScale weightScale) {
+                addWeightSample(ts, weightScale.getWeight());
             } else if (record instanceof FitStressLevel stressRecord) {
                 final Integer stress = stressRecord.getStressLevelValue();
                 if (stress != null && stress >= 0) {
@@ -592,6 +601,8 @@ public class FitImporter {
                     break;
                 case METRICS:
                     break;
+                case WEIGHT:
+                    break;
                 case DEVICE_58:
                     break;
                 case SLEEP:
@@ -631,6 +642,7 @@ public class FitImporter {
             persistAbstractSamples(stressSamples, new GarminStressSampleProvider(gbDevice, session));
             persistAbstractSamples(trainingLoadAcuteSamples, new GenericTrainingLoadAcuteSampleProvider(gbDevice, session));
             persistAbstractSamples(trainingLoadChronicSamples, new GenericTrainingLoadChronicSampleProvider(gbDevice, session));
+            persistAbstractSamples(weightSamples, new GenericWeightSampleProvider(gbDevice, session));
             persistMetricSamples(session);
         } catch (final Exception e) {
             GB.toast(context, "Error saving FIT samples", Toast.LENGTH_LONG, GB.ERROR, e);
@@ -878,6 +890,7 @@ public class FitImporter {
         restingMetabolicRateSamples.clear();
         trainingLoadAcuteSamples.clear();
         trainingLoadChronicSamples.clear();
+        weightSamples.clear();
         unknownRecords.clear();
         ecgSummary = null;
         ecgSmoothSamples.clear();
@@ -888,6 +901,17 @@ public class FitImporter {
         fileId = null;
         workoutParser.reset();
         genericMetricSamples.clear();
+    }
+
+    private void addWeightSample(@Nullable final Long timestamp, @Nullable final Float weightKg) {
+        if (timestamp == null || weightKg == null || weightKg <= 0) {
+            return;
+        }
+
+        final GenericWeightSample sample = new GenericWeightSample();
+        sample.setTimestamp(timestamp * 1000L);
+        sample.setWeightKg(weightKg);
+        weightSamples.add(sample);
     }
 
     private void persistActivitySamples(final DaoSession session) {

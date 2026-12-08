@@ -318,6 +318,8 @@ public class GarminWorkoutParser implements ActivitySummaryParser {
             } else {
                 userMetrics = metrics;
             }
+            // FitImporter also needs FitUserMetrics
+            return false;
         } else if (record instanceof FitDiveSummary newDiveSummary) {
             LOG.trace("Dive summary: {}", newDiveSummary);
             Integer referenceMesg = newDiveSummary.getReferenceMesg();
