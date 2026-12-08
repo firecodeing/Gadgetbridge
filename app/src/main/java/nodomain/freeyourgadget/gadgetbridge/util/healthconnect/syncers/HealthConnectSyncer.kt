@@ -28,8 +28,8 @@ import java.time.ZoneId
 // Deterministic clientRecordId so re-emitting an overlapping window upserts instead of duplicating.
 // version is the clientRecordVersion; HC keeps the highest on conflict (newVersion >= existing
 // overwrites). Callers pass the sync run's wall-clock so a later run always outranks the value it
-// previously wrote for a minute. It must never be the metric value: a downward correction would
-// then carry a lower version and be silently ignored, freezing the minute at its stale maximum.
+// previously wrote. It must never be the metric value: a downward correction would then carry a
+// lower version and be silently ignored, freezing the record at its stale maximum.
 internal fun clientRecordMetadata(
     base: Metadata,
     type: String,
@@ -52,6 +52,10 @@ internal fun clientRecordId(device: Device, type: String, idKey: Long): String =
 /** clientRecordId of the per-minute DistanceRecord [DistanceSyncer] writes for the minute ending at [endEpochSecond]. */
 internal fun distanceClientRecordId(device: Device, endEpochSecond: Long): String =
     clientRecordId(device, DistanceSyncer.RECORD_TYPE, endEpochSecond)
+
+/** clientRecordId of the workout DistanceRecord ending at an activity point timestamp in epoch milliseconds. */
+internal fun distanceActivityPointClientRecordId(device: Device, timestampEpochMilli: Long): String =
+    clientRecordId(device, DistanceSyncer.RECORD_TYPE, timestampEpochMilli)
 
 internal fun isWithinSliceWriteRange(
     timestamp: Instant,

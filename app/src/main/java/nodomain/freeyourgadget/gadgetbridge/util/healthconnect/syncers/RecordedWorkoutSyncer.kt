@@ -1,4 +1,4 @@
-/*  Copyright (C) 2025 Gideon Zenz
+/*  Copyright (C) 2025-2026 Gideon Zenz, Thomas Kuehne
 
     This file is part of Gadgetbridge.
 
@@ -35,11 +35,13 @@ import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Power
 import androidx.health.connect.client.units.Velocity
+import kotlinx.coroutines.CancellationException
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityPoint
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
@@ -83,6 +85,7 @@ internal data class WorkoutWindow(val start: Instant, val end: Instant) {
 internal object RecordedWorkoutSyncer {
     /** HC's ExerciseLap accepts a length in the range 0..1,000,000 m; clamp to the upper bound. */
     private const val LAP_MAX_LENGTH_METERS = 1_000_000
+    private const val WORKOUT_DISTANCE_RECORD_IDS_PREF_KEY = "health_connect_workout_distance_record_ids_"
 
     /** Largest gap between consecutive segments still treated as sample spacing, not a pause. */
     private val SEGMENT_GAP_TOLERANCE: Duration = Duration.ofSeconds(10)
@@ -209,8 +212,11 @@ internal object RecordedWorkoutSyncer {
                 addWorkoutDistanceRecord(
                     healthConnectClient,
                     gbDevice,
+                    context,
                     workout,
                     WorkoutWindow(workoutStartInstant, workoutEndInstant),
+                    activityPoints.orEmpty(),
+                    zoneId,
                     startOffset,
                     endOffset,
                     metadata,
@@ -233,6 +239,8 @@ internal object RecordedWorkoutSyncer {
                 if (latestWorkoutEndTs == null || currentEnd.isAfter(latestWorkoutEndTs)) {
                     latestWorkoutEndTs = currentEnd
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 LOG.error("Error processing workout for device '$deviceName'", e)
                 HealthConnectWorkoutSync.recordFailure(workout, e.message ?: e.javaClass.simpleName)
@@ -266,7 +274,7 @@ internal object RecordedWorkoutSyncer {
             !ActivityKind.isSleep(activityKind)
     }
 
-    /** Windows of the workouts overlapping [from, to] that this syncer writes a summary distance for. */
+    /** Windows of workouts overlapping [from, to] whose distance is exported from a summary or track. */
     internal fun queryWorkoutWindows(gbDevice: GBDevice, from: Instant, to: Instant): List<WorkoutWindow> {
         val workouts = try {
             GBApplication.acquireDbReadOnly().use { db ->
@@ -286,14 +294,91 @@ internal object RecordedWorkoutSyncer {
         }
         // Some devices (Xiaomi) only fill summaryData when the workout is parsed.
         parseWorkoutSummaries(workouts, gbDevice, GBApplication.getContext(), gbDevice.aliasOrName)
-        return distanceWindows(workouts)
+        val useDetailedSync = Prefs(GBApplication.getPrefs().preferences)
+            .getBoolean(GBPrefs.HEALTH_CONNECT_DETAILED_WORKOUT_SYNC, true)
+        return distanceWindows(workouts) { workout ->
+            if (!shouldLoadActivityTrack(workout, useDetailedSync)) {
+                return@distanceWindows false
+            }
+            val window = WorkoutWindow(workout.startTime.toInstant(), workout.endTime.toInstant())
+            val activityPoints = try {
+                loadActivityTrack(workout, gbDevice, GBApplication.getContext())?.points.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LOG.warn("Failed to inspect activity track distance for workout at {} on device '{}'", window.start, gbDevice.aliasOrName, e)
+                emptyList()
+            }
+            DistanceSyncer.hasActivityPointDistanceRecords(activityPoints, window)
+        }
     }
 
-    /** Windows of the [workouts] whose summary carries a distance; only those replace per-minute distance. */
-    internal fun distanceWindows(workouts: List<BaseActivitySummary>): List<WorkoutWindow> =
+    /** Windows of the [workouts] whose distance is exported separately from per-minute samples. */
+    internal fun distanceWindows(
+        workouts: List<BaseActivitySummary>,
+        hasActivityPointDistance: (BaseActivitySummary) -> Boolean = { false }
+    ): List<WorkoutWindow> =
         workouts
-            .filter { isSyncedWorkout(it) && summaryDistanceMeters(parseSummaryData(it.summaryData)) > 0 }
+            .filter {
+                isSyncedWorkout(it) &&
+                    (summaryDistanceMeters(parseSummaryData(it.summaryData)) > 0 || hasActivityPointDistance(it))
+            }
             .map { WorkoutWindow(it.startTime.toInstant(), it.endTime.toInstant()) }
+
+    internal fun shouldLoadActivityTrack(workout: BaseActivitySummary, useDetailedSync: Boolean): Boolean {
+        val activityKind = ActivityKind.fromCode(workout.activityKind)
+        val exerciseType = WorkoutSyncerUtils.mapActivityKindToExerciseType(activityKind)
+        return useDetailedSync || WorkoutSyncerUtils.usesSetSegments(exerciseType)
+    }
+
+    internal fun activityPointDistanceRecordIdsToReplace(
+        device: Device,
+        activityPoints: List<ActivityPoint>,
+        window: WorkoutWindow
+    ): List<String> = activityPoints.flatMap { point ->
+        val pointTime = point.time?.toInstant() ?: return@flatMap emptyList()
+        if (pointTime.isBefore(window.start) || pointTime.isAfter(window.end)) {
+            return@flatMap emptyList()
+        }
+        listOf(
+            distanceClientRecordId(device, minuteBucketEnd(pointTime.epochSecond)),
+            distanceActivityPointClientRecordId(device, pointTime.toEpochMilli())
+        )
+    }.plus(distanceActivityPointClientRecordId(device, window.end.toEpochMilli())).distinct()
+
+    internal fun workoutDistanceRecordIdsToReplace(
+        device: Device,
+        activityPoints: List<ActivityPoint>,
+        window: WorkoutWindow,
+        workoutId: Long,
+        replaceSummaryRecord: Boolean,
+        previouslyExportedPointRecordIds: Collection<String> = emptyList()
+    ): List<String> {
+        val summaryRecordIds = if (replaceSummaryRecord) {
+            listOf(WorkoutSyncerUtils.workoutClientRecordId(WorkoutSyncerUtils.RECORD_TYPE_DISTANCE, workoutId))
+        } else {
+            emptyList()
+        }
+        return (activityPointDistanceRecordIdsToReplace(device, activityPoints, window) + previouslyExportedPointRecordIds + summaryRecordIds).distinct()
+    }
+
+    private fun getPreviouslyExportedPointRecordIds(context: Context, workoutId: Long): Set<String> =
+        context.getSharedPreferences(GBPrefs.HEALTH_CONNECT_SETTINGS, Context.MODE_PRIVATE)
+            .getStringSet("$WORKOUT_DISTANCE_RECORD_IDS_PREF_KEY$workoutId", emptySet())
+            .orEmpty()
+            .toSet()
+
+    private fun saveExportedPointRecordIds(context: Context, workoutId: Long, recordIds: Set<String>) {
+        val preferences = context.getSharedPreferences(GBPrefs.HEALTH_CONNECT_SETTINGS, Context.MODE_PRIVATE)
+        val key = "$WORKOUT_DISTANCE_RECORD_IDS_PREF_KEY$workoutId"
+        val editor = preferences.edit()
+        if (recordIds.isEmpty()) {
+            editor.remove(key)
+        } else {
+            editor.putStringSet(key, recordIds)
+        }
+        editor.apply()
+    }
 
     private fun queryWorkoutsFromDatabase(
         gbDevice: GBDevice,
@@ -1039,16 +1124,18 @@ internal object RecordedWorkoutSyncer {
     }
 
     /**
-     * When the summary has a distance, writes one DistanceRecord spanning the workout and deletes
-     * any per-minute DistanceRecords [DistanceSyncer] wrote inside it, which it does when the
-     * workout reached the database after its minutes were synced. Without a summary distance the
-     * per-minute records are the workout's distance and stay.
+     * Writes distance deltas at activity-point timestamps when points carry cumulative distance;
+     * otherwise writes the summary distance as one workout-wide record. Existing sample and
+     * activity-point records inside the workout are replaced to avoid overlapping distance data.
      */
     private suspend fun addWorkoutDistanceRecord(
         healthConnectClient: HealthConnectClient,
         gbDevice: GBDevice,
+        context: Context,
         workout: BaseActivitySummary,
         window: WorkoutWindow,
+        activityPoints: List<ActivityPoint>,
+        zoneId: ZoneId,
         startOffset: ZoneOffset,
         endOffset: ZoneOffset,
         metadata: Metadata,
@@ -1064,10 +1151,15 @@ internal object RecordedWorkoutSyncer {
         if (!window.end.isAfter(window.start)) {
             return
         }
+        val pointDistanceRecords = DistanceSyncer.buildActivityPointRecords(
+            activityPoints,
+            window,
+            zoneId,
+            metadata,
+            deviceName,
+            recordVersion
+        )
         val distanceMeters = summaryDistanceMeters(parseSummaryData(workout.summaryData))
-        if (distanceMeters <= 0) {
-            return
-        }
 
         val samples = if (gbDevice.deviceCoordinator.supportsActivityDistance(gbDevice)) {
             loadActivitySamples(gbDevice, window)
@@ -1077,16 +1169,47 @@ internal object RecordedWorkoutSyncer {
 
         val device = metadata.device
         if (device != null) {
-            val staleIds = samplesInWindow(samples, window)
-                .map { distanceClientRecordId(device, minuteBucketEnd(it.timestamp.toLong())) }
-                .distinct()
+            val previouslyExportedPointRecordIds = getPreviouslyExportedPointRecordIds(context, workoutId)
+            val staleIds = (
+                samplesInWindow(samples, window)
+                    .map { distanceClientRecordId(device, minuteBucketEnd(it.timestamp.toLong())) } +
+                    workoutDistanceRecordIdsToReplace(
+                        device,
+                        activityPoints,
+                        window,
+                        workoutId,
+                        replaceSummaryRecord = pointDistanceRecords.isNotEmpty() || distanceMeters <= 0,
+                        previouslyExportedPointRecordIds = previouslyExportedPointRecordIds
+                    )
+                ).distinct()
+            var deletionSucceeded = true
             if (staleIds.isNotEmpty()) {
                 try {
                     healthConnectClient.deleteRecords(DistanceRecord::class, emptyList(), staleIds)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    LOG.warn("Failed to delete per-minute DistanceRecords inside workout at {} for device '{}'", window.start, deviceName, e)
+                    deletionSucceeded = false
+                    LOG.warn("Failed to delete prior DistanceRecords inside workout at {} for device '{}'", window.start, deviceName, e)
                 }
             }
+            val currentPointRecordIds = pointDistanceRecords.mapNotNullTo(HashSet()) { it.metadata.clientRecordId }
+            val pointRecordIdsToKeep = if (deletionSucceeded) {
+                currentPointRecordIds
+            } else {
+                previouslyExportedPointRecordIds + currentPointRecordIds
+            }
+            saveExportedPointRecordIds(context, workoutId, pointRecordIdsToKeep)
+        }
+
+        if (pointDistanceRecords.isEmpty() && distanceMeters <= 0) {
+            return
+        }
+
+        if (pointDistanceRecords.isNotEmpty()) {
+            recordsToInsert.addAll(pointDistanceRecords)
+            LOG.debug("Added {} DistanceRecord(s) from activity-point distance changes for workout at {} for device '{}'.", pointDistanceRecords.size, window.start, deviceName)
+            return
         }
 
         recordsToInsert.add(

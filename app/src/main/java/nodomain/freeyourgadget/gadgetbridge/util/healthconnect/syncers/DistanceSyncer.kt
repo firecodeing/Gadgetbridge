@@ -1,4 +1,4 @@
-/*  Copyright (C) 2025 Gideon Zenz
+/*  Copyright (C) 2025-2026 Gideon Zenz, Thomas Kuehne
 
     This file is part of Gadgetbridge.
 
@@ -23,6 +23,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Length
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityPoint
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -38,12 +39,98 @@ internal object DistanceSyncer : AbstractActivitySampleSyncer<DistanceRecord>() 
 
     internal const val RECORD_TYPE = "distance"
 
-    /**
-     * Drops the minutes covered by a recorded workout with a summary distance. HC does not add up
-     * overlapping records from one app, so per-minute records there would compete with the
-     * workout's session-wide DistanceRecord instead of adding to it; see
-     * [RecordedWorkoutSyncer.summaryDistanceMeters].
-     */
+    private data class DistanceChange(val start: Instant, val end: Instant, val meters: Double)
+
+    /** Build DistanceRecords for cumulative-distance changes in an activity track. */
+    internal fun buildActivityPointRecords(
+        activityPoints: List<ActivityPoint>,
+        window: WorkoutWindow,
+        zoneId: ZoneId,
+        metadata: Metadata,
+        deviceName: String,
+        version: Long
+    ): List<DistanceRecord> {
+        return activityPointDistanceChanges(activityPoints, window).mapNotNull { (startTs, endTs, distanceMeters) ->
+            if (distanceMeters <= 0.0) {
+                return@mapNotNull null
+            }
+            if (!distanceMeters.isFinite() || distanceMeters > 1_000_000.0) {
+                logger.skipOutOfRange(deviceName, "Distance", "$distanceMeters m", "<= 1000000 m per record")
+                return@mapNotNull null
+            }
+
+            DistanceRecord(
+                startTime = startTs,
+                startZoneOffset = zoneId.rules.getOffset(startTs),
+                endTime = endTs,
+                endZoneOffset = zoneId.rules.getOffset(endTs),
+                distance = Length.meters(distanceMeters),
+                metadata = clientRecordMetadata(metadata, RECORD_TYPE, endTs.toEpochMilli(), version)
+            )
+        }
+    }
+
+    internal fun hasActivityPointDistanceRecords(activityPoints: List<ActivityPoint>, window: WorkoutWindow): Boolean =
+        activityPointDistanceChanges(activityPoints, window).any { it.meters > 0.0 && it.meters <= 1_000_000.0 }
+
+    private fun activityPointDistanceChanges(activityPoints: List<ActivityPoint>, window: WorkoutWindow): List<DistanceChange> {
+        if (!window.end.isAfter(window.start)) {
+            return emptyList()
+        }
+
+        val pointsInWindow = activityPoints.mapNotNull { point ->
+            val pointTime = point.time?.toInstant() ?: return@mapNotNull null
+            if (pointTime.isBefore(window.start) || pointTime.isAfter(window.end)) {
+                return@mapNotNull null
+            }
+            pointTime to point.distance
+        }.sortedBy { it.first }
+
+        val distanceChanges = mutableListOf<DistanceChange>()
+        var previousDistance = 0.0
+        var previousTime = window.start
+        var pendingDistance = 0.0
+        var pointIndex = 0
+        while (pointIndex < pointsInWindow.size) {
+            val pointTime = pointsInWindow[pointIndex].first
+            var changeMeters = 0.0
+            var hasValidDistance = false
+            while (pointIndex < pointsInWindow.size && pointsInWindow[pointIndex].first == pointTime) {
+                val cumulativeDistance = pointsInWindow[pointIndex].second
+                pointIndex++
+                if (!cumulativeDistance.isFinite() || cumulativeDistance < 0.0) {
+                    continue
+                }
+
+                val delta = cumulativeDistance - previousDistance
+                if (delta > 0.0) {
+                    changeMeters += delta
+                }
+                // A decreasing cumulative value indicates a reset; establish the new baseline without
+                // emitting a negative distance.
+                previousDistance = cumulativeDistance
+                hasValidDistance = true
+            }
+
+            if (hasValidDistance) {
+                pendingDistance += changeMeters
+                // Health Connect requires start < end, so defer workout-start changes until a positive-duration
+                // interval is available.
+                if (pointTime.isAfter(previousTime) && pendingDistance > 0.0) {
+                    distanceChanges.add(DistanceChange(previousTime, pointTime, pendingDistance))
+                    pendingDistance = 0.0
+                }
+                previousTime = pointTime
+            }
+        }
+        if (pendingDistance > 0.0 && window.end.isAfter(previousTime)) {
+            distanceChanges.add(DistanceChange(previousTime, window.end, pendingDistance))
+        }
+
+        return distanceChanges
+    }
+
+    /** Drops minutes covered by workouts whose distance is exported from their summary or track. */
     internal fun excludeWorkoutWindows(samples: List<ActivitySample>, windows: List<WorkoutWindow>): List<ActivitySample> {
         if (windows.isEmpty()) {
             return samples

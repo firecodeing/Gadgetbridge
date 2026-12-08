@@ -3,11 +3,13 @@ package nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummary
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityPoint
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySummaryData
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySummaryEntries
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneOffset
@@ -52,6 +54,11 @@ class WorkoutDistanceTest {
             this.summaryData = summaryData?.toJson()
         }
 
+    private fun point(timestamp: Instant, distanceMeters: Double): ActivityPoint =
+        ActivityPoint(Date.from(timestamp)).apply {
+            distance = distanceMeters
+        }
+
     @Test
     fun summaryDistanceIsTheWorkoutDistance() {
         // Mi Band 9 Active run (#6875): the summary's GPS distance, not the per-minute stream.
@@ -75,6 +82,68 @@ class WorkoutDistanceTest {
             )
         )
         assertEquals(listOf(window), windows)
+    }
+
+    @Test
+    fun distanceWindowsIncludePointDistanceWorkoutsWithoutSummaryDistance() {
+        val activityPoints = listOf(point(workoutStart.plusSeconds(10), 25.0))
+        val samples = workoutMinutes(cmPerMinute = 1000)
+        val windows = RecordedWorkoutSyncer.distanceWindows(listOf(workout(ActivitySummaryData()))) {
+            DistanceSyncer.hasActivityPointDistanceRecords(activityPoints, window)
+        }
+
+        assertEquals(listOf(window), windows)
+        assertEquals(emptyList<ActivitySample>(), DistanceSyncer.excludeWorkoutWindows(samples, windows))
+    }
+
+    @Test
+    fun pointDistanceReplacementIdsIncludeSyntheticWorkoutEnd() {
+        val device = Device(type = Device.TYPE_WATCH, manufacturer = "test", model = "test")
+        val pointTime = workoutStart.plusSeconds(10)
+        val ids = RecordedWorkoutSyncer.activityPointDistanceRecordIdsToReplace(
+            device,
+            listOf(point(pointTime, 25.0)),
+            window
+        )
+
+        assertTrue(ids.contains(distanceActivityPointClientRecordId(device, pointTime.toEpochMilli())))
+        assertTrue(ids.contains(distanceActivityPointClientRecordId(device, workoutEnd.toEpochMilli())))
+    }
+
+    @Test
+    fun distanceReplacementIdsIncludePointsWithoutUsableDistance() {
+        val device = Device(type = Device.TYPE_WATCH, manufacturer = "test", model = "test")
+        val pointTime = workoutStart.plusSeconds(10)
+        val workoutId = 42L
+        val ids = RecordedWorkoutSyncer.workoutDistanceRecordIdsToReplace(
+            device,
+            listOf(point(pointTime, 0.0)),
+            window,
+            workoutId,
+            replaceSummaryRecord = true
+        )
+
+        assertTrue(ids.contains(distanceActivityPointClientRecordId(device, pointTime.toEpochMilli())))
+        assertTrue(ids.contains(WorkoutSyncerUtils.workoutClientRecordId(WorkoutSyncerUtils.RECORD_TYPE_DISTANCE, workoutId)))
+    }
+
+    @Test
+    fun distanceReplacementIdsIncludeSummaryForEmptyTrack() {
+        val device = Device(type = Device.TYPE_WATCH, manufacturer = "test", model = "test")
+        val workoutId = 42L
+        val previouslyExportedPointId = distanceActivityPointClientRecordId(device, workoutStart.plusSeconds(5).toEpochMilli())
+        val ids = RecordedWorkoutSyncer.workoutDistanceRecordIdsToReplace(
+            device,
+            emptyList(),
+            window,
+            workoutId,
+            replaceSummaryRecord = true,
+            previouslyExportedPointRecordIds = setOf(previouslyExportedPointId)
+        )
+
+        assertTrue(ids.contains(distanceActivityPointClientRecordId(device, workoutEnd.toEpochMilli())))
+        assertTrue(ids.contains(previouslyExportedPointId))
+        assertTrue(ids.contains(WorkoutSyncerUtils.workoutClientRecordId(WorkoutSyncerUtils.RECORD_TYPE_DISTANCE, workoutId)))
     }
 
     @Test
