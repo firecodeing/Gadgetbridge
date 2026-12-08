@@ -18,8 +18,10 @@ package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.HeightRecord
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,6 +43,15 @@ class HealthConnectPermissionManagerTest {
         )
 
         assertTrue(HealthPermission.getWritePermission(BodyWaterMassRecord::class) in requiredPermissions)
+    }
+
+    @Test
+    fun `given bone mass export when resolving permissions then bone mass write permission is required`() {
+        val requiredPermissions = HealthConnectPermissionManager.getRequiredPermissionsForDataType(
+            HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS
+        )
+
+        assertEquals(setOf(HealthPermission.getWritePermission(BoneMassRecord::class)), requiredPermissions)
     }
 
     @Test

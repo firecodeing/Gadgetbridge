@@ -344,6 +344,7 @@ class HealthConnectUtils {
                     HealthConnectPermissionManager.HealthConnectDataType.BLOOD_PRESSURE,
                     HealthConnectPermissionManager.HealthConnectDataType.WEIGHT,
                     HealthConnectPermissionManager.HealthConnectDataType.HEIGHT,
+                    HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS,
                     HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> Metadata.activelyRecorded(device)
 
                     else -> Metadata.autoRecorded(device)
@@ -751,6 +752,10 @@ class HealthConnectUtils {
                     healthConnectClient, gbDevice, metadata, offset,
                     currentSliceStartTs, currentSliceEndTs, grantedPermissions
                 ))
+                HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS -> sliceStats.add(BoneMassSyncer.sync(
+                    healthConnectClient, gbDevice, metadata, offset,
+                    currentSliceStartTs, currentSliceEndTs, grantedPermissions
+                ))
                 HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> sliceStats.add(BodyWaterMassSyncer.sync(
                     healthConnectClient, gbDevice, metadata, offset,
                     currentSliceStartTs, currentSliceEndTs, grantedPermissions
@@ -873,6 +878,7 @@ class HealthConnectUtils {
                         HealthConnectPermissionManager.HealthConnectDataType.FLOORS_CLIMBED -> provider.getFirstSample(MetricSample.Metric.DAILY_TOTAL_ASCENT)
                         HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> provider.getFirstSample(MetricSample.Metric.GENERIC_USER_HEIGHT)
                         HealthConnectPermissionManager.HealthConnectDataType.BASAL_METABOLIC_RATE -> provider.getFirstSample(MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE)
+                        HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS -> provider.getFirstSample(MetricSample.Metric.GENERIC_BONE_MASS)
                         HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> provider.getFirstSample(MetricSample.Metric.GENERIC_BODY_WATER_MASS)
                         else -> provider.firstSample
                     }
@@ -914,6 +920,7 @@ class HealthConnectUtils {
                     val metric = when (dataType) {
                         HealthConnectPermissionManager.HealthConnectDataType.FLOORS_CLIMBED -> MetricSample.Metric.DAILY_TOTAL_ASCENT
                         HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> MetricSample.Metric.GENERIC_USER_HEIGHT
+                        HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS -> MetricSample.Metric.GENERIC_BONE_MASS
                         HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> MetricSample.Metric.GENERIC_BODY_WATER_MASS
                         else -> MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE
                     }
@@ -957,6 +964,7 @@ class HealthConnectUtils {
                 HealthConnectPermissionManager.HealthConnectDataType.BASAL_METABOLIC_RATE -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.FLOORS_CLIMBED -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> coordinator.getMetricsSampleProvider(device, db.daoSession)
+                HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BLOOD_GLUCOSE -> GlucoseSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BLOOD_PRESSURE -> coordinator.getBloodPressureSampleProvider(device, db.daoSession)

@@ -69,11 +69,11 @@ public interface MetricSample extends TimeSample {
         setMetricExtra(extra);
     }
 
-    @IntRange(from = 0, to = 30)
+    @IntRange(from = 0, to = 31)
     int getMetricType();
 
     /// use {@link #setMetric(Metric)} or {@link #setMetric(Metric, double, Long)} instead
-    void setMetricType(@IntRange(from = 1, to = 30) int type);
+    void setMetricType(@IntRange(from = 1, to = 31) int type);
 
     double getMetricScore();
 
@@ -163,6 +163,8 @@ public interface MetricSample extends TimeSample {
         GENERIC_BODY_HYDRATION(29, UNIT_PERCENTAGE, R.string.pref_header_hydration),
         /// body water in kilogram
         GENERIC_BODY_WATER_MASS(30, UNIT_KG, R.string.body_composition_body_water),
+        /// bone mass in kilogram
+        GENERIC_BONE_MASS(31, UNIT_KG, R.string.body_composition_bone_mass),
         ;
 
         public final int dbId;

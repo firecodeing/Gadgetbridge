@@ -239,6 +239,7 @@ public class FitImporter {
                 if (hydration != null && weight != null && hydration > 0 && hydration < 100) {
                     addMetric(ts, hydration * weight / 100.0f, MetricSample.Metric.GENERIC_BODY_WATER_MASS);
                 }
+                addMetric(ts, weightScale.getBoneMass(), MetricSample.Metric.GENERIC_BONE_MASS);
             } else if (record instanceof FitStressLevel stressRecord) {
                 final Integer stress = stressRecord.getStressLevelValue();
                 if (stress != null && stress >= 0) {

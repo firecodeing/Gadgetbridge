@@ -1,11 +1,14 @@
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
+import nodomain.freeyourgadget.gadgetbridge.devices.GenericMetricSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.XiaomiDailySummarySampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.MiBand8Coordinator
+import nodomain.freeyourgadget.gadgetbridge.entities.GenericMetricSample
 import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSyncState
 import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiDailySummarySample
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.MetricSample
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -16,7 +19,7 @@ import java.time.Instant
 
 /**
  * The orchestrator skips a data type whose range does not satisfy start < end. These tests pin the
- * range [HealthConnectUtils.getSyncTimestampRange] resolves for resting heart rate.
+ * ranges resolved by [HealthConnectUtils.getSyncTimestampRange] for resting heart rate and metrics.
  */
 class SyncTimestampRangeTest : TestBase() {
     private val coordinator = MiBand8Coordinator()
@@ -96,5 +99,36 @@ class SyncTimestampRangeTest : TestBase() {
 
         val (start, end) = range()
         assertEquals(start, end)
+    }
+
+    @Test
+    fun boneMassRange_usesOnlyBoneMassMetrics() {
+        val metricProvider = GenericMetricSampleProvider(device, daoSession)
+        assertTrue(
+            metricProvider.persistSamples(
+                listOf(
+                    GenericMetricSample().apply {
+                        timestamp = sampleMillis
+                        setMetric(MetricSample.Metric.GENERIC_BONE_MASS, 3.2)
+                    },
+                    GenericMetricSample().apply {
+                        timestamp = sampleMillis + 5_000
+                        setMetric(MetricSample.Metric.GENERIC_USER_HEIGHT, 1.75)
+                    }
+                ),
+                context
+            )
+        )
+
+        val boneMassRange = HealthConnectUtils.getSyncTimestampRange(
+            context,
+            device,
+            coordinator,
+            HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS
+        )
+
+        assertNotNull(boneMassRange)
+        assertEquals(Instant.ofEpochMilli(sampleMillis - 1_000), boneMassRange!!.first)
+        assertEquals(Instant.ofEpochMilli(sampleMillis), boneMassRange.second)
     }
 }
