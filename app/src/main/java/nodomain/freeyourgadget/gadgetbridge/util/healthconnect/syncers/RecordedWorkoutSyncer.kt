@@ -257,7 +257,7 @@ internal object RecordedWorkoutSyncer {
 
     /** UNKNOWN is kept: a BaseActivitySummary row was explicitly recorded as a workout. */
     private fun isSyncedWorkout(workout: BaseActivitySummary): Boolean {
-        if (workout.endTime.before(workout.startTime)) {
+        if (!workout.endTime.after(workout.startTime)) {
             return false
         }
         val activityKind = ActivityKind.fromCode(workout.activityKind)
