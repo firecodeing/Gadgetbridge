@@ -37,6 +37,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.GenericMetricSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.GlucoseSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider
+import nodomain.freeyourgadget.gadgetbridge.devices.SleepSessionProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider
 import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummaryDao
 import nodomain.freeyourgadget.gadgetbridge.entities.HealthConnectSleepSession
@@ -896,6 +897,12 @@ class HealthConnectUtils {
                 is SampleProvider<*> -> { // For ActivitySample based providers
                     provider.getFirstActivitySample(MIN_VALID_SAMPLE_SECONDS.toInt())?.timestamp?.takeIf { it > MIN_VALID_SAMPLE_SECONDS }?.let { Instant.ofEpochSecond(it.toLong()) }
                 }
+                is SleepSessionProvider -> {
+                    getSleepSessionsForTimestampRange(provider)
+                        .minOfOrNull { it.startTime }
+                        ?.takeIf { it > MIN_VALID_SAMPLE_MILLIS }
+                        ?.let { Instant.ofEpochMilli(it) }
+                }
                 is BaseActivitySummaryDao -> {
                     val deviceEntity = DBHelper.getDevice(device, db.daoSession)
                     db.daoSession.baseActivitySummaryDao?.queryBuilder()
@@ -939,6 +946,12 @@ class HealthConnectUtils {
                 is SampleProvider<*> -> { // For ActivitySample based providers
                     provider.latestActivitySample?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it.toLong()) }
                 }
+                is SleepSessionProvider -> {
+                    getSleepSessionsForTimestampRange(provider)
+                        .maxOfOrNull { it.endTime }
+                        ?.takeIf { it > MIN_VALID_SAMPLE_MILLIS }
+                        ?.let { Instant.ofEpochMilli(it) }
+                }
                 is BaseActivitySummaryDao -> {
                     val deviceEntity = DBHelper.getDevice(device, db.daoSession)
                     return db.daoSession.baseActivitySummaryDao?.queryBuilder()
@@ -963,7 +976,8 @@ class HealthConnectUtils {
             dataType: HealthConnectPermissionManager.HealthConnectDataType
         ): Any? { // Return type is Any? as providers have different base types
             return when (dataType) {
-                HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY, HealthConnectPermissionManager.HealthConnectDataType.SLEEP -> coordinator.getSampleProvider(device, db.daoSession)
+                HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY -> coordinator.getSampleProvider(device, db.daoSession)
+                HealthConnectPermissionManager.HealthConnectDataType.SLEEP -> coordinator.getSleepSessionProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.VO2MAX -> coordinator.getVo2MaxSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.HRV -> coordinator.getHrvValueSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.RESPIRATORY_RATE -> coordinator.getRespiratoryRateSampleProvider(device, db.daoSession)
@@ -985,6 +999,13 @@ class HealthConnectUtils {
                 HealthConnectPermissionManager.HealthConnectDataType.HYDRATION -> coordinator.getHydrationSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.WORKOUTS -> db.daoSession.baseActivitySummaryDao
             }
+        }
+
+        private fun getSleepSessionsForTimestampRange(provider: SleepSessionProvider): List<SleepSession> {
+            val nowSeconds = Instant.now().epochSecond
+                .coerceAtMost(Int.MAX_VALUE.toLong() - 1L)
+                .toInt() + 1
+            return provider.getSleepSessions(MIN_VALID_SAMPLE_SECONDS.toInt(), nowSeconds)
         }
 
         @Throws(SyncException::class)
