@@ -131,4 +131,35 @@ class SyncTimestampRangeTest : TestBase() {
         assertEquals(Instant.ofEpochMilli(sampleMillis - 1_000), boneMassRange!!.first)
         assertEquals(Instant.ofEpochMilli(sampleMillis), boneMassRange.second)
     }
+
+    @Test
+    fun leanBodyMassRange_usesOnlyLeanBodyMassMetrics() {
+        val metricProvider = GenericMetricSampleProvider(device, daoSession)
+        assertTrue(
+            metricProvider.persistSamples(
+                listOf(
+                    GenericMetricSample().apply {
+                        timestamp = sampleMillis
+                        setMetric(MetricSample.Metric.GENERIC_LEAN_BODY_MASS, 62.4)
+                    },
+                    GenericMetricSample().apply {
+                        timestamp = sampleMillis + 5_000
+                        setMetric(MetricSample.Metric.GENERIC_USER_HEIGHT, 1.75)
+                    }
+                ),
+                context
+            )
+        )
+
+        val leanBodyMassRange = HealthConnectUtils.getSyncTimestampRange(
+            context,
+            device,
+            coordinator,
+            HealthConnectPermissionManager.HealthConnectDataType.LEAN_BODY_MASS
+        )
+
+        assertNotNull(leanBodyMassRange)
+        assertEquals(Instant.ofEpochMilli(sampleMillis - 1_000), leanBodyMassRange!!.first)
+        assertEquals(Instant.ofEpochMilli(sampleMillis), leanBodyMassRange.second)
+    }
 }

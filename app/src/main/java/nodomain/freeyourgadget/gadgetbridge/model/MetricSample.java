@@ -69,11 +69,11 @@ public interface MetricSample extends TimeSample {
         setMetricExtra(extra);
     }
 
-    @IntRange(from = 0, to = 31)
+    @IntRange(from = 0, to = 33)
     int getMetricType();
 
     /// use {@link #setMetric(Metric)} or {@link #setMetric(Metric, double, Long)} instead
-    void setMetricType(@IntRange(from = 1, to = 31) int type);
+    void setMetricType(@IntRange(from = 1, to = 33) int type);
 
     double getMetricScore();
 
@@ -165,6 +165,10 @@ public interface MetricSample extends TimeSample {
         GENERIC_BODY_WATER_MASS(30, UNIT_KG, R.string.body_composition_body_water),
         /// bone mass in kilogram
         GENERIC_BONE_MASS(31, UNIT_KG, R.string.body_composition_bone_mass),
+        // body fat in percent
+        GENERIC_BODY_FAT(32, UNIT_PERCENTAGE, R.string.body_composition_body_fat),
+        // body fat in percent
+        GENERIC_LEAN_BODY_MASS(33, UNIT_KG, R.string.body_composition_lean_mass),
         ;
 
         public final int dbId;

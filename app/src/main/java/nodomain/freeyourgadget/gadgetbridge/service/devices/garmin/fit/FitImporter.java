@@ -240,6 +240,11 @@ public class FitImporter {
                     addMetric(ts, hydration * weight / 100.0f, MetricSample.Metric.GENERIC_BODY_WATER_MASS);
                 }
                 addMetric(ts, weightScale.getBoneMass(), MetricSample.Metric.GENERIC_BONE_MASS);
+                final Float fat = weightScale.getPercentFat();
+                addMetric(ts, fat, MetricSample.Metric.GENERIC_BODY_FAT);
+                if (fat != null && weight != null && fat > 0 && fat < 100) {
+                    addMetric(ts, weight * (1 - fat / 100.0f), MetricSample.Metric.GENERIC_LEAN_BODY_MASS);
+                }
             } else if (record instanceof FitStressLevel stressRecord) {
                 final Integer stress = stressRecord.getStressLevelValue();
                 if (stress != null && stress >= 0) {

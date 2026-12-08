@@ -4161,6 +4161,7 @@
     <string name="body_composition_percent">%1$.1f %%</string>
     <string name="body_composition_kcal">%1$d kcal</string>
     <string name="body_composition_ohm">%1$d Ω</string>
+    <string name="body_composition_lean_mass">Lean Mass</string>
     <string name="pref_title_chart_weight_body_composition">Body composition values</string>
     <string name="pref_summary_chart_weight_body_composition">Values shown below the weight chart. BMI only needs the weight and your height; the others need a scale that reports impedance</string>
     <string name="redmi_buds_5_pro_anc_balanced">Balanced</string>

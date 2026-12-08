@@ -63,6 +63,7 @@ object HealthConnectPermissionManager {
         BODY_COMPOSITION,
         BONE_MASS,
         BODY_WATER_MASS,
+        LEAN_BODY_MASS,
         SPO2,
         TEMPERATURE,
         RESPIRATORY_RATE,
@@ -100,6 +101,7 @@ object HealthConnectPermissionManager {
             )
             HealthConnectDataType.BONE_MASS -> setOf(HealthPermission.getWritePermission(BoneMassRecord::class))
             HealthConnectDataType.BODY_WATER_MASS -> setOf(HealthPermission.getWritePermission(BodyWaterMassRecord::class))
+            HealthConnectDataType.LEAN_BODY_MASS -> setOf(HealthPermission.getWritePermission(LeanBodyMassRecord::class))
             HealthConnectDataType.SPO2 -> setOf(HealthPermission.getWritePermission(OxygenSaturationRecord::class))
             HealthConnectDataType.RESPIRATORY_RATE -> setOf(HealthPermission.getWritePermission(RespiratoryRateRecord::class))
             HealthConnectDataType.RESTING_HEART_RATE -> setOf(HealthPermission.getWritePermission(RestingHeartRateRecord::class))

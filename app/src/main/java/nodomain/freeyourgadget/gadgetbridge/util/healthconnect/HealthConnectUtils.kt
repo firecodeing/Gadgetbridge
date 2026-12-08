@@ -345,7 +345,8 @@ class HealthConnectUtils {
                     HealthConnectPermissionManager.HealthConnectDataType.WEIGHT,
                     HealthConnectPermissionManager.HealthConnectDataType.HEIGHT,
                     HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS,
-                    HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> Metadata.activelyRecorded(device)
+                    HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS,
+                    HealthConnectPermissionManager.HealthConnectDataType.LEAN_BODY_MASS -> Metadata.activelyRecorded(device)
 
                     else -> Metadata.autoRecorded(device)
                 }
@@ -760,6 +761,10 @@ class HealthConnectUtils {
                     healthConnectClient, gbDevice, metadata, offset,
                     currentSliceStartTs, currentSliceEndTs, grantedPermissions
                 ))
+                HealthConnectPermissionManager.HealthConnectDataType.LEAN_BODY_MASS -> sliceStats.add(LeanBodyMassSyncer.sync(
+                    healthConnectClient, gbDevice, metadata, offset,
+                    currentSliceStartTs, currentSliceEndTs, grantedPermissions
+                ))
                 HealthConnectPermissionManager.HealthConnectDataType.SPO2 -> sliceStats.add(Spo2Syncer.sync(
                     healthConnectClient, gbDevice, metadata, offset,
                     currentSliceStartTs, currentSliceEndTs, grantedPermissions
@@ -880,6 +885,7 @@ class HealthConnectUtils {
                         HealthConnectPermissionManager.HealthConnectDataType.BASAL_METABOLIC_RATE -> provider.getFirstSample(MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE)
                         HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS -> provider.getFirstSample(MetricSample.Metric.GENERIC_BONE_MASS)
                         HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> provider.getFirstSample(MetricSample.Metric.GENERIC_BODY_WATER_MASS)
+                        HealthConnectPermissionManager.HealthConnectDataType.LEAN_BODY_MASS -> provider.getFirstSample(MetricSample.Metric.GENERIC_LEAN_BODY_MASS)
                         else -> provider.firstSample
                     }
                     sample?.timestamp?.takeIf { it > MIN_VALID_SAMPLE_MILLIS }?.let { Instant.ofEpochMilli(it) }
@@ -922,6 +928,7 @@ class HealthConnectUtils {
                         HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> MetricSample.Metric.GENERIC_USER_HEIGHT
                         HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS -> MetricSample.Metric.GENERIC_BONE_MASS
                         HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> MetricSample.Metric.GENERIC_BODY_WATER_MASS
+                        HealthConnectPermissionManager.HealthConnectDataType.LEAN_BODY_MASS -> MetricSample.Metric.GENERIC_LEAN_BODY_MASS
                         else -> MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE
                     }
                     provider.getLatestSample(metric)?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
@@ -966,6 +973,7 @@ class HealthConnectUtils {
                 HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BONE_MASS -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> coordinator.getMetricsSampleProvider(device, db.daoSession)
+                HealthConnectPermissionManager.HealthConnectDataType.LEAN_BODY_MASS -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BLOOD_GLUCOSE -> GlucoseSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BLOOD_PRESSURE -> coordinator.getBloodPressureSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.WEIGHT -> coordinator.getWeightSampleProvider(device, db.daoSession)

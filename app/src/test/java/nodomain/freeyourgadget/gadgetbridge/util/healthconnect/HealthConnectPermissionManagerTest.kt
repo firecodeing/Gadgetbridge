@@ -21,6 +21,7 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.HeightRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,6 +53,15 @@ class HealthConnectPermissionManagerTest {
         )
 
         assertEquals(setOf(HealthPermission.getWritePermission(BoneMassRecord::class)), requiredPermissions)
+    }
+
+    @Test
+    fun `given lean body mass export when resolving permissions then lean body mass write permission is required`() {
+        val requiredPermissions = HealthConnectPermissionManager.getRequiredPermissionsForDataType(
+            HealthConnectPermissionManager.HealthConnectDataType.LEAN_BODY_MASS
+        )
+
+        assertEquals(setOf(HealthPermission.getWritePermission(LeanBodyMassRecord::class)), requiredPermissions)
     }
 
     @Test
