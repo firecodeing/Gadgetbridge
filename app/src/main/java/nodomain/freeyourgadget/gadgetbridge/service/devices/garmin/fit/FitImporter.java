@@ -342,36 +342,19 @@ public class FitImporter {
                 addMetric(currentMonitoringTimestamp, monitoringRecord.getTotalAscent(), MetricSample.Metric.DAILY_TOTAL_ASCENT);
                 addMetric(currentMonitoringTimestamp, monitoringRecord.getTotalDescent(), MetricSample.Metric.DAILY_TOTAL_DESCENT);
             } else if (record instanceof FitSpo2Data fitSpo2) {
-                final Integer spo2 = fitSpo2.getReadingSpo2();
-                if (spo2 == null || spo2 <= 0) {
-                    continue;
-                }
-                LOG.trace("SpO2 at {}: {}", ts, spo2);
-                final GarminSpo2Sample sample = new GarminSpo2Sample();
-                sample.setTimestamp(ts * 1000L);
-                sample.setSpo2(spo2);
-                sample.setTypeNum(Spo2Sample.Type.UNKNOWN.getNum());
-                if (fitSpo2.getMode() != null) {
-                    switch (fitSpo2.getMode()) {
-                        case 1:
-                            sample.setTypeNum(Spo2Sample.Type.MANUAL.getNum());
-                            break;
-                        case 3:
-                            sample.setTypeNum(Spo2Sample.Type.AUTOMATIC.getNum());
-                            break;
+                addSpo2Sample(ts, fitSpo2.getReadingSpo2(), fitSpo2.getMode());
+            } else if (record instanceof FitRespirationRate fitRespirationRate) {
+                addRespiratoryRateSample(ts, fitRespirationRate.getRespirationRate());
+            } else if (record instanceof FitRecord fitRecord) {
+                Float respiratoryRate = fitRecord.getEnhancedRespirationRate();
+                if (respiratoryRate == null) {
+                    final Integer standardRespirationRate = fitRecord.getRespirationRate();
+                    if (standardRespirationRate != null) {
+                        respiratoryRate = standardRespirationRate.floatValue();
                     }
                 }
-                spo2samples.add(sample);
-            } else if (record instanceof FitRespirationRate fitRespirationRate) {
-                final Float respiratoryRate = fitRespirationRate.getRespirationRate();
-                if (respiratoryRate == null || respiratoryRate <= 0) {
-                    continue;
-                }
-                LOG.trace("Respiratory rate at {}: {}", ts, respiratoryRate);
-                final GarminRespiratoryRateSample sample = new GarminRespiratoryRateSample();
-                sample.setTimestamp(ts * 1000L);
-                sample.setRespiratoryRate(respiratoryRate);
-                respiratoryRateSamples.add(sample);
+                addRespiratoryRateSample(ts, respiratoryRate);
+                addSpo2Sample(ts, fitRecord.getSpo2(), null);
             } else if (record instanceof FitEvent event) {
                 if (event.getEvent() == null) {
                     LOG.warn("Event in {} is null", event);
@@ -393,8 +376,6 @@ public class FitImporter {
                     sample.setData(event.getData());
                 }
                 events.add(sample);
-            } else if (record instanceof FitRecord) {
-                // handled in workout parser
             } else if (record instanceof FitSession) {
                 // handled in workout parser
             } else if (record instanceof FitPhysiologicalMetrics) {
@@ -925,6 +906,40 @@ public class FitImporter {
         sample.setTimestamp(timestamp * 1000L);
         sample.setWeightKg(weightKg);
         weightSamples.add(sample);
+    }
+
+    private void addSpo2Sample(@Nullable final Long timestamp, @Nullable final Integer spo2, @Nullable final Integer mode) {
+        if (timestamp == null || spo2 == null || spo2 <= 0 || spo2 > 100) {
+            return;
+        }
+
+        LOG.trace("SpO2 at {}: {}", timestamp, spo2);
+        final GarminSpo2Sample sample = new GarminSpo2Sample();
+        sample.setTimestamp(timestamp * 1000L);
+        sample.setSpo2(spo2);
+        sample.setTypeNum(Spo2Sample.Type.UNKNOWN.getNum());
+        if (mode != null) {
+            switch (mode) {
+                case 1:
+                    sample.setTypeNum(Spo2Sample.Type.MANUAL.getNum());
+                    break;
+                case 3:
+                    sample.setTypeNum(Spo2Sample.Type.AUTOMATIC.getNum());
+                    break;
+            }
+        }
+        spo2samples.add(sample);
+    }
+
+    private void addRespiratoryRateSample(@Nullable final Long timestamp, @Nullable final Float respiratoryRate) {
+        if (timestamp == null || respiratoryRate == null || respiratoryRate <= 0) {
+            return;
+        }
+
+        final GarminRespiratoryRateSample sample = new GarminRespiratoryRateSample();
+        sample.setTimestamp(timestamp * 1000L);
+        sample.setRespiratoryRate(respiratoryRate);
+        respiratoryRateSamples.add(sample);
     }
 
     private void persistActivitySamples(final DaoSession session) {

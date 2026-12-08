@@ -268,6 +268,8 @@ public class GarminWorkoutParser implements ActivitySummaryParser {
                     ebikeBatteryEnd = ebikeBattery;
                 }
             }
+            // FitImporter also needs FitRecord
+            return false;
         } else if (record instanceof FitSession fitSession) {
             LOG.debug("Session: {}", fitSession);
             allSessions.add(fitSession);
