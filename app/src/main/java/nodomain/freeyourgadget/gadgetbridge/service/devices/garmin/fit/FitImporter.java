@@ -230,6 +230,7 @@ public class FitImporter {
                 fileId = newFileId;
             } else if (record instanceof FitUserMetrics userMetric) {
                 addWeightSample(ts, userMetric.getWeight());
+                addMetric(ts, userMetric.getHeight(), MetricSample.Metric.GENERIC_USER_HEIGHT);
             } else if (record instanceof FitWeightScale weightScale) {
                 addWeightSample(ts, weightScale.getWeight());
             } else if (record instanceof FitStressLevel stressRecord) {

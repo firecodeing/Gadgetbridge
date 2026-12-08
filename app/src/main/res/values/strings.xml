@@ -2840,6 +2840,7 @@
     <string name="metric_garmin_training_readiness">Training Readiness</string>
     <string name="metric_garmin_dive_readiness">Dive Readiness</string>
     <string name="metric_garmin_training_status">Training Status</string>
+    <string name="metric_user_height">User Height</string>
     <string name="training_status_productive">Productive</string>
     <string name="training_status_maintaining">Maintaining</string>
     <string name="training_status_recovery">Recovery</string>

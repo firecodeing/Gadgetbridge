@@ -67,11 +67,11 @@ public interface MetricSample extends TimeSample {
         setMetricExtra(extra);
     }
 
-    @IntRange(from = 0, to = 27)
+    @IntRange(from = 0, to = 28)
     int getMetricType();
 
     /// use {@link #setMetric(Metric)} or {@link #setMetric(Metric, double, Long)} instead
-    void setMetricType(@IntRange(from = 1, to = 27) int type);
+    void setMetricType(@IntRange(from = 1, to = 28) int type);
 
     double getMetricScore();
 
@@ -155,6 +155,8 @@ public interface MetricSample extends TimeSample {
         GARMIN_DIVE_READINESS(26, UNIT_NONE, R.string.metric_garmin_dive_readiness),
         /// @see FitLoadHistory#getTrainingStatus()
         GARMIN_TRAINING_STATUS(27, UNIT_NONE, R.string.metric_garmin_training_status),
+        /// user height in meters
+        GENERIC_USER_HEIGHT(28, UNIT_METERS, R.string.metric_user_height),
         ;
 
         public final int dbId;

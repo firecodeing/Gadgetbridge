@@ -18,10 +18,20 @@ package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.HeightRecord
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HealthConnectPermissionManagerTest {
+
+    @Test
+    fun `given height export when resolving permissions then height write permission is required`() {
+        val requiredPermissions = HealthConnectPermissionManager.getRequiredPermissionsForDataType(
+            HealthConnectPermissionManager.HealthConnectDataType.HEIGHT
+        )
+
+        assertTrue(HealthPermission.getWritePermission(HeightRecord::class) in requiredPermissions)
+    }
 
     @Test
     fun `given only active calorie permission when checking activity permissions then permission is required`() {

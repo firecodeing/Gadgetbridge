@@ -59,6 +59,7 @@ object HealthConnectPermissionManager {
         VO2MAX,
         HRV,
         WEIGHT,
+        HEIGHT,
         BODY_COMPOSITION,
         SPO2,
         TEMPERATURE,
@@ -87,6 +88,7 @@ object HealthConnectPermissionManager {
             HealthConnectDataType.VO2MAX -> setOf(HealthPermission.getWritePermission(Vo2MaxRecord::class))
             HealthConnectDataType.HRV -> setOf(HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class))
             HealthConnectDataType.WEIGHT -> setOf(HealthPermission.getWritePermission(WeightRecord::class))
+            HealthConnectDataType.HEIGHT -> setOf(HealthPermission.getWritePermission(HeightRecord::class))
             HealthConnectDataType.BODY_COMPOSITION -> setOf(
                 HealthPermission.getWritePermission(BodyFatRecord::class),
                 HealthPermission.getWritePermission(BodyWaterMassRecord::class),
