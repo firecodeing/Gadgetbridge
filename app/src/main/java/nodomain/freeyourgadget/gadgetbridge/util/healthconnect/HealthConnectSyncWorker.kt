@@ -26,6 +26,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.GB
@@ -47,6 +48,8 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
 
         return try {
             performSync()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LOG.error("Health Connect sync worker failed", e)
             Result.failure()

@@ -24,6 +24,7 @@ import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Temperature
 import androidx.health.connect.client.units.TemperatureDelta
+import kotlinx.coroutines.CancellationException
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample
@@ -100,6 +101,8 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                 }
                 provider.getAllSamples(sliceStartBoundary.toEpochMilli(), sliceEndBoundary.toEpochMilli())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw SyncException("Error fetching temperature samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.", e)
         }
@@ -310,6 +313,8 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                             targetDayStart
                         )
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     LOG.error("SkinBaselineHelper for '$deviceAddress': Error fetching/processing samples for day $targetDayStart.", e)
                 }

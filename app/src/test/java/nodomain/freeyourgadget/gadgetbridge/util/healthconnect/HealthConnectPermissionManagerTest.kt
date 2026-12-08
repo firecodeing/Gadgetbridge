@@ -16,17 +16,41 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito
 
 class HealthConnectPermissionManagerTest {
+
+    @Test
+    fun `given a permission query cancellation when checking granted permissions then cancellation propagates unchanged`() = runBlocking {
+        val cancellation = CancellationException("Permission check cancelled")
+        val client = Mockito.mock(HealthConnectClient::class.java)
+        val permissionController = Mockito.mock(PermissionController::class.java)
+        Mockito.`when`(client.permissionController).thenReturn(permissionController)
+        Mockito.doAnswer { throw cancellation }.`when`(permissionController).getGrantedPermissions()
+
+        val thrown = try {
+            HealthConnectPermissionManager.getGrantedPermissionsOrNull(client, "Failed to get permissions")
+            null
+        } catch (e: CancellationException) {
+            e
+        }
+
+        assertSame(cancellation, thrown)
+    }
 
     @Test
     fun `given height export when resolving permissions then height write permission is required`() {

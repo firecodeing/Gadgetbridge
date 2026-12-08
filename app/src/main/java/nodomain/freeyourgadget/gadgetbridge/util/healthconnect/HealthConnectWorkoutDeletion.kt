@@ -21,6 +21,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -87,10 +88,14 @@ internal object HealthConnectWorkoutDeletion {
                 for (snapshot in snapshots) {
                     try {
                         deleteWorkoutFromHealthConnect(healthConnectClient, grantedPermissions, snapshot)
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         LOG.warn("Failed to delete workout {} from Health Connect.", snapshot.summaryId, e)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 LOG.warn("Failed to delete {} workout(s) from Health Connect.", snapshots.size, e)
             }
@@ -174,6 +179,8 @@ internal object HealthConnectWorkoutDeletion {
                 snapshot.summaryId
             )
             return ClientRecordDeleteResult.DELETED
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (isMissingRecordIdentifierException(e)) {
                 LOG.debug(

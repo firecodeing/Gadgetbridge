@@ -20,6 +20,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.metadata.Metadata
+import kotlinx.coroutines.CancellationException
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.entities.GenericMetricSample
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
@@ -70,6 +71,8 @@ internal object FloorsClimbedSyncer : HealthConnectSyncer {
                 provider.getAllSamples(metric, sliceStartBoundary.toEpochMilli(), sliceEndBoundary.toEpochMilli()) to
                     provider.getLatestSampleBefore(metric, sliceStartBoundary.toEpochMilli())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw SyncException(
                 "Error fetching $RECORD_TYPE samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.",

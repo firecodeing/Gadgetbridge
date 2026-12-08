@@ -28,6 +28,7 @@ import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Power
+import kotlinx.coroutines.CancellationException
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator
@@ -153,6 +154,8 @@ internal object BodyCompositionSyncer : HealthConnectSyncer {
                 }
                 provider.getAllSamples(sliceStartBoundary.toEpochMilli(), sliceEndBoundary.toEpochMilli())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw SyncException(
                 "Error fetching weight samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.",

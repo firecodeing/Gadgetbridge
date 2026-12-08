@@ -20,9 +20,11 @@ import androidx.health.connect.client.response.InsertRecordsResponse
 import androidx.health.connect.client.response.ReadRecordResponse
 import androidx.health.connect.client.response.ReadRecordsResponse
 import androidx.health.connect.client.time.TimeRangeFilter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers.WorkoutSyncerUtils
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.reflect.KClass
@@ -118,6 +120,22 @@ class HealthConnectWorkoutDeletionTest {
         assertEquals(expectedChildDeleteOrder(), client.idDeletes.map { it.recordType })
         assertTrue(client.idDeletes.none { it.recordType == ExerciseSessionRecord::class })
         assertTrue(client.rangeDeletes.isEmpty())
+    }
+
+    @Test
+    fun `given a delete cancellation when deleting a workout then cancellation propagates unchanged`() = runBlocking {
+        val cancellation = CancellationException("Worker stopped")
+        val client = CapturingClient(idDeleteFailures = mapOf(HeartRateRecord::class to cancellation))
+
+        val thrown = try {
+            HealthConnectWorkoutDeletion.deleteWorkoutFromHealthConnect(client, allWorkoutPermissions(), testSnapshot())
+            null
+        } catch (e: CancellationException) {
+            e
+        }
+
+        assertSame(cancellation, thrown)
+        assertEquals(1, client.idDeletes.size)
     }
 
     private fun testSnapshot() = HealthConnectWorkoutDeletion.WorkoutSummarySnapshot(summaryId = 42L)

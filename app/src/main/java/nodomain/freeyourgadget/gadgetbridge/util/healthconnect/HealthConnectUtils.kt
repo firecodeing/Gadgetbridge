@@ -1031,6 +1031,8 @@ class HealthConnectUtils {
                         ),
                         e
                     )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     lastException = e
                     // The HC platform enforces a 1MB per-record limit (RateLimiter) not exposed by

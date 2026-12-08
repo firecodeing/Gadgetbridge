@@ -6,6 +6,7 @@ import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Volume
+import kotlinx.coroutines.CancellationException
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils
@@ -67,6 +68,8 @@ internal object HydrationSyncer : HealthConnectSyncer {
                     DayTotal(day, provider.getDayTotal(day), lastEntry.timestamp)
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw SyncException(
                 "Error fetching $RECORD_TYPE samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.",
@@ -129,6 +132,8 @@ internal object HydrationSyncer : HealthConnectSyncer {
                     recordIdsList = emptyList(),
                     clientRecordIdsList = clientRecordIdsToDelete
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 throw SyncException(
                     "Error deleting $RECORD_TYPE(s) for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.",

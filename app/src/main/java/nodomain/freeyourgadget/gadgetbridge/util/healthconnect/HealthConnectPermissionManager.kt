@@ -23,6 +23,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.permission.HealthPermission.Companion.PERMISSION_WRITE_EXERCISE_ROUTE
 import androidx.health.connect.client.records.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -262,12 +263,7 @@ object HealthConnectPermissionManager {
         if (!isHealthConnectEnabled(context)) return
 
         val client = HealthConnectClientProvider.healthConnectInit(context) ?: return
-        val currentPermissions = try {
-            client.permissionController.getGrantedPermissions()
-        } catch (e: Exception) {
-            LOG.error("Failed to get current HC permissions", e)
-            return
-        }
+        val currentPermissions = getGrantedPermissionsOrNull(client, "Failed to get current HC permissions") ?: return
 
         val oldPermissions = GBApplication.getPrefs().preferences.getStringSet(PREF_KEY_LAST_GRANTED_HC_PERMISSIONS, emptySet()) ?: emptySet()
         val newPermissions = currentPermissions.intersect(getRequiredHealthConnectPermissions())
@@ -299,7 +295,10 @@ object HealthConnectPermissionManager {
 
             try {
                 val oldRelevantPermissions = prefs.getStringSet(PREF_KEY_LAST_GRANTED_HC_PERMISSIONS, emptySet()) ?: emptySet()
-                val systemGrantedPermissions = healthConnectClient.permissionController.getGrantedPermissions()
+                val systemGrantedPermissions = getGrantedPermissionsOrNull(
+                    healthConnectClient,
+                    "Proactive Check: Failed to get system granted permissions."
+                ) ?: return@launch
                 val newRelevantSystemPermissions = systemGrantedPermissions.intersect(getRequiredHealthConnectPermissions())
 
                 val analysis = analyzePermissionChange(context, newRelevantSystemPermissions, oldRelevantPermissions)
@@ -319,10 +318,24 @@ object HealthConnectPermissionManager {
                     }
                 }
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 LOG.error("Proactive Check: Failed to get or process system granted permissions.", e)
             }
         }
+    }
+
+    internal suspend fun getGrantedPermissionsOrNull(
+        client: HealthConnectClient,
+        errorMessage: String
+    ): Set<String>? = try {
+        client.permissionController.getGrantedPermissions()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        LOG.error(errorMessage, e)
+        null
     }
 
     @JvmStatic
