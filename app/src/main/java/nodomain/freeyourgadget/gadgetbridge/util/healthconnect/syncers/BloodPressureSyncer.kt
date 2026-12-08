@@ -40,6 +40,15 @@ internal object BloodPressureSyncer : AbstractTimeSampleSyncer<BloodPressureSamp
             logger.skipOutOfRange(deviceName, "BloodPressure diastolic", diastolic, "10..180 mmHg")
             return null
         }
+        if (systolic <= diastolic) {
+            logger.skipOutOfRange(
+                deviceName,
+                "BloodPressure systolic/diastolic",
+                "$systolic/$diastolic mmHg",
+                "systolic > diastolic"
+            )
+            return null
+        }
         return BloodPressureRecord(
             time = Instant.ofEpochMilli(sample.timestamp),
             zoneOffset = offset,
