@@ -179,7 +179,7 @@ internal object BodyCompositionSyncer : HealthConnectSyncer {
         GBApplication.acquireDbReadOnly().use { dbInstance ->
             samples.forEach { sample ->
                 val timestamp = Instant.ofEpochMilli(sample.timestamp)
-                if (timestamp.isBefore(sliceStartBoundary) || timestamp.isAfter(sliceEndBoundary)) {
+                if (!isWithinSliceWriteRange(timestamp, sliceStartBoundary, sliceEndBoundary)) {
                     logger.trace(
                         "Skipping weight sample at {} as it's outside the slice {} - {}.",
                         timestamp, sliceStartBoundary, sliceEndBoundary
