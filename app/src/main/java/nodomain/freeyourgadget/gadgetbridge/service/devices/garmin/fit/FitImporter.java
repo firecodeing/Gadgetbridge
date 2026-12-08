@@ -232,7 +232,13 @@ public class FitImporter {
                 addWeightSample(ts, userMetric.getWeight());
                 addMetric(ts, userMetric.getHeight(), MetricSample.Metric.GENERIC_USER_HEIGHT);
             } else if (record instanceof FitWeightScale weightScale) {
-                addWeightSample(ts, weightScale.getWeight());
+                final Float weight = weightScale.getWeight();
+                addWeightSample(ts, weight);
+                final Float hydration = weightScale.getPercentHydration();
+                addMetric(ts, hydration, MetricSample.Metric.GENERIC_BODY_HYDRATION);
+                if (hydration != null && weight != null && hydration > 0 && hydration < 100) {
+                    addMetric(ts, hydration * weight / 100.0f, MetricSample.Metric.GENERIC_BODY_WATER_MASS);
+                }
             } else if (record instanceof FitStressLevel stressRecord) {
                 final Integer stress = stressRecord.getStressLevelValue();
                 if (stress != null && stress >= 0) {

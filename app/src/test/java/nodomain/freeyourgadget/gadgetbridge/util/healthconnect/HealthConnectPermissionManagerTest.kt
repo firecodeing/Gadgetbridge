@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.util.healthconnect
 
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.HeightRecord
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +32,15 @@ class HealthConnectPermissionManagerTest {
         )
 
         assertTrue(HealthPermission.getWritePermission(HeightRecord::class) in requiredPermissions)
+    }
+
+    @Test
+    fun `given body water export when resolving permissions then body water write permission is required`() {
+        val requiredPermissions = HealthConnectPermissionManager.getRequiredPermissionsForDataType(
+            HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS
+        )
+
+        assertTrue(HealthPermission.getWritePermission(BodyWaterMassRecord::class) in requiredPermissions)
     }
 
     @Test

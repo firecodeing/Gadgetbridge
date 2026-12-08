@@ -343,7 +343,8 @@ class HealthConnectUtils {
                     HealthConnectPermissionManager.HealthConnectDataType.BLOOD_GLUCOSE,
                     HealthConnectPermissionManager.HealthConnectDataType.BLOOD_PRESSURE,
                     HealthConnectPermissionManager.HealthConnectDataType.WEIGHT,
-                    HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> Metadata.activelyRecorded(device)
+                    HealthConnectPermissionManager.HealthConnectDataType.HEIGHT,
+                    HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> Metadata.activelyRecorded(device)
 
                     else -> Metadata.autoRecorded(device)
                 }
@@ -750,6 +751,10 @@ class HealthConnectUtils {
                     healthConnectClient, gbDevice, metadata, offset,
                     currentSliceStartTs, currentSliceEndTs, grantedPermissions
                 ))
+                HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> sliceStats.add(BodyWaterMassSyncer.sync(
+                    healthConnectClient, gbDevice, metadata, offset,
+                    currentSliceStartTs, currentSliceEndTs, grantedPermissions
+                ))
                 HealthConnectPermissionManager.HealthConnectDataType.SPO2 -> sliceStats.add(Spo2Syncer.sync(
                     healthConnectClient, gbDevice, metadata, offset,
                     currentSliceStartTs, currentSliceEndTs, grantedPermissions
@@ -868,6 +873,7 @@ class HealthConnectUtils {
                         HealthConnectPermissionManager.HealthConnectDataType.FLOORS_CLIMBED -> provider.getFirstSample(MetricSample.Metric.DAILY_TOTAL_ASCENT)
                         HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> provider.getFirstSample(MetricSample.Metric.GENERIC_USER_HEIGHT)
                         HealthConnectPermissionManager.HealthConnectDataType.BASAL_METABOLIC_RATE -> provider.getFirstSample(MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE)
+                        HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> provider.getFirstSample(MetricSample.Metric.GENERIC_BODY_WATER_MASS)
                         else -> provider.firstSample
                     }
                     sample?.timestamp?.takeIf { it > MIN_VALID_SAMPLE_MILLIS }?.let { Instant.ofEpochMilli(it) }
@@ -905,12 +911,11 @@ class HealthConnectUtils {
                 // The metrics table holds every metric: bound the range by the synced metric only,
                 // otherwise samples of other metrics widen it for nothing.
                 is GenericMetricSampleProvider -> {
-                    val metric = if (dataType == HealthConnectPermissionManager.HealthConnectDataType.FLOORS_CLIMBED) {
-                        MetricSample.Metric.DAILY_TOTAL_ASCENT
-                    } else if (dataType == HealthConnectPermissionManager.HealthConnectDataType.HEIGHT) {
-                        MetricSample.Metric.GENERIC_USER_HEIGHT
-                    } else {
-                        MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE
+                    val metric = when (dataType) {
+                        HealthConnectPermissionManager.HealthConnectDataType.FLOORS_CLIMBED -> MetricSample.Metric.DAILY_TOTAL_ASCENT
+                        HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> MetricSample.Metric.GENERIC_USER_HEIGHT
+                        HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> MetricSample.Metric.GENERIC_BODY_WATER_MASS
+                        else -> MetricSample.Metric.GENERIC_RESTING_METABOLIC_RATE
                     }
                     provider.getLatestSample(metric)?.timestamp?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it) }
                 }
@@ -952,6 +957,7 @@ class HealthConnectUtils {
                 HealthConnectPermissionManager.HealthConnectDataType.BASAL_METABOLIC_RATE -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.FLOORS_CLIMBED -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.HEIGHT -> coordinator.getMetricsSampleProvider(device, db.daoSession)
+                HealthConnectPermissionManager.HealthConnectDataType.BODY_WATER_MASS -> coordinator.getMetricsSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BLOOD_GLUCOSE -> GlucoseSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.BLOOD_PRESSURE -> coordinator.getBloodPressureSampleProvider(device, db.daoSession)
                 HealthConnectPermissionManager.HealthConnectDataType.WEIGHT -> coordinator.getWeightSampleProvider(device, db.daoSession)
