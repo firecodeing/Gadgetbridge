@@ -26,11 +26,8 @@ import nodomain.freeyourgadget.gadgetbridge.entities.RealmeActivitySampleDao;
 public class GadgetbridgeUpdate_165 implements DBUpdateScript {
     @Override
     public void upgradeSchema(final SQLiteDatabase db) {
-        if (!DBHelper.existsColumn(RealmeActivitySampleDao.TABLENAME,
-                RealmeActivitySampleDao.Properties.Spo2.columnName, db)) {
-            db.execSQL("ALTER TABLE " + RealmeActivitySampleDao.TABLENAME + " ADD COLUMN \""
-                    + RealmeActivitySampleDao.Properties.Spo2.columnName + "\" INTEGER;");
-        }
+        DBHelper.addColumnIfNotExist(RealmeActivitySampleDao.TABLENAME,
+                RealmeActivitySampleDao.Properties.Spo2.columnName, "INTEGER", db);
     }
 
     @Override
