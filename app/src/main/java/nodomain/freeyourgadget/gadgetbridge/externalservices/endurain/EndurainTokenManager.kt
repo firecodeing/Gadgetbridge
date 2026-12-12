@@ -47,13 +47,14 @@ class EndurainTokenManager(context: Context) : OAuthTokenStore(context, "endurai
 
                     response.access_token != null -> {
                         LOG.info("Token refresh successful")
-                        saveTokens(
+                        val saved = saveTokens(
                             response.access_token,
                             response.refresh_token!!,
                             response.expires_in!!,
                             response.refresh_token_expires_in!!
                         )
-                        callback(true)
+                        if (!saved) LOG.error("Unable to store the tokens")
+                        callback(saved)
                     }
 
                     else -> {
